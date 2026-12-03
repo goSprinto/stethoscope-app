@@ -43,6 +43,7 @@ import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
 import verifyConnection from "./lib/verifyConnection";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
+import { requestAssistAuthorizationCode } from "./lib/assistSignIn";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
   isAppPageUrl,
@@ -320,6 +321,17 @@ async function createWindow(show = true) {
         baseUrl,
         accessToken
       );
+    },
+    // a Sprinto Assist sign-in code for this device's owner, from Sprinto with the device token;
+    // the token never leaves the main process (lib/assistSignIn.js)
+    getAssistAuthorizationCode(request) {
+      return requestAssistAuthorizationCode({
+        request,
+        isConnected: settings.get("isSprintoAppConnected", false) === true,
+        readToken: () => AuthService.getAccessToken(),
+        baseUrl: checkedBaseUrl(settings.get("sprintoAPPBaseUrl"), "assist:authorizationCode"),
+        fetchCode: (baseUrl, token, body) => ApiService.getAssistAuthorizationCode(baseUrl, token, body),
+      });
     },
     // tells the user a connect didn't go through, so they start it again
     showConnectError(reason) {
