@@ -173,7 +173,8 @@
       "entitlementsInherit": "entitlements.mac.plist",
       "extraResources": [
         "src/practices",
-        "mac-screenlock-check/screenlock-check"
+        "mac-screenlock-check/screenlock-check",
+        "mac-caller-process/caller-process"
       ],
       "notarize": false
     },
