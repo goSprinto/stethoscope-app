@@ -1,0 +1,1 @@
+2026-12-04 15:27:42.959 sysadminctl[77359:4563174] screenLock delay is immediate

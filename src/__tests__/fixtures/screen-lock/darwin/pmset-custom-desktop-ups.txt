@@ -1,0 +1,8 @@
+AC Power:
+ Sleep On Power Button 1
+ displaysleep         0
+ sleep                0
+UPS Power:
+ Sleep On Power Button 1
+ displaysleep         1
+ sleep                1
