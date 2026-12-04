@@ -1,0 +1,7 @@
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Control Panel\Desktop
+    ScreenSaveActive    REG_SZ    1
+    ScreenSaverIsSecure    REG_SZ    1
+    ScreenSaveTimeOut    REG_SZ    600
+    SCRNSAVE.EXE    REG_SZ    scrnsave.scr
+
