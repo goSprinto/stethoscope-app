@@ -1,0 +1,11 @@
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Power\PowerSettings
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Power\PowerSettings\0e796bdb-100d-47d6-a2d5-f7d2daa51f51
+    ACSettingIndex    REG_DWORD    0x1
+    DCSettingIndex    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Power\PowerSettings\29f6c1db-86da-48c5-9fdb-f2b67b1f44da
+    ACSettingIndex    REG_DWORD    0x4b0
+    DCSettingIndex    REG_DWORD    0x258
+

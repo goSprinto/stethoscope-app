@@ -1,0 +1,2 @@
+# reg.exe and powercfg.exe print CRLF; keep the fixtures byte-for-byte
+win32/*.txt -text

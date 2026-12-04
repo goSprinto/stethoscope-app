@@ -2,7 +2,7 @@ import semver from "../../lib/patchedSemver";
 import kmd from "../../lib/kmd";
 import { UNKNOWN, DEFAULT_WIN32_APP_REGISTRY_PATH } from "../../constants";
 import WindowsDevice from "./WindowsDevice";
-import { safeParseInt } from "../../lib/scripts";
+import { lockSecondsWithin } from "../../lib/screenLock/common";
 import { appNameMatches, isSafeRegistryPath } from "../../lib/appPolicy";
 
 export default {
@@ -40,75 +40,13 @@ export default {
     if (device.system.platform === "awsWorkspace") {
       return UNKNOWN;
     }
-
-    try {
-      const lock = await kmd("screensaver", context);
-
-      let screenSaverIsSecure = null;
-      let screenSaveActive = null;
-      try {
-        const lockwithPolicy = await kmd("screensaver-policy", context);
-
-        screenSaverIsSecure = safeParseInt(lockwithPolicy.screenSaverIsSecure);
-        screenSaveActive = safeParseInt(lockwithPolicy.screenSaveActive);
-      } catch (e) {
-        log.error(
-          "windowsSecurity:screenLock:lockwithPolicy::crash",
-          e.toString()
-        );
-      }
-      return (
-        (lock.screensaverEnabled === "True" &&
-          lock.screenlockEnabled === "True") ||
-        (screenSaveActive === 1 && screenSaverIsSecure === 1)
-      );
-    } catch (error) {
-      log.error("windowsSecurity:screenLock::crash", error.toString());
-      return false;
-    }
+    const lockSeconds = await WindowsDevice.screenLockDelay(root, args, context);
+    return lockSeconds > 0;
   },
 
   async screenIdle(root, args, context) {
-    const { screenIdle } = args;
-
-    try {
-      const lock = await kmd("screensaver", context);
-      const screenlockDelay = safeParseInt(lock.screenlockDelay);
-      const delayOk = semver.satisfies(
-        semver.coerce(screenlockDelay.toString()),
-        screenIdle
-      );
-
-      let newdelayOk = false;
-      let screenSaverIsSecure, screenSaveActive;
-      try {
-        const lockwithPolicy = await kmd("screensaver-policy", context);
-        const screenSaveTimeout = safeParseInt(
-          lockwithPolicy.screenSaveTimeout
-        );
-        newdelayOk = semver.satisfies(
-          semver.coerce(screenSaveTimeout.toString()),
-          screenIdle
-        );
-        screenSaverIsSecure = safeParseInt(lockwithPolicy.screenSaverIsSecure);
-        screenSaveActive = safeParseInt(lockwithPolicy.screenSaveActive);
-      } catch (e) {
-        log.error(
-          "windowsSecurity:screenIdle:lockwithPolicy::crash",
-          e.toString()
-        );
-      }
-
-      return (
-        (delayOk &&
-          lock.screensaverEnabled === "True" &&
-          lock.screenlockEnabled === "True") ||
-        (newdelayOk && screenSaverIsSecure === 1 && screenSaveActive === 1)
-      );
-    } catch (error) {
-      log.error("windowsSecurity:screenIdle::crash", error.toString());
-      return false;
-    }
+    const lockSeconds = await WindowsDevice.screenLockDelay(root, args, context);
+    return lockSecondsWithin(lockSeconds, args.screenIdle);
   },
 
   async firewall(root, args, context) {
