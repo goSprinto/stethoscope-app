@@ -1,7 +1,7 @@
 import { NUDGE, DEFAULT_DARWIN_APP_PATH } from '../../constants'
 import kmd from '../../lib/kmd'
 import os from 'os'
-import semver from 'semver'
+import { lockSecondsWithin } from '../../lib/screenLock/common'
 import MacDevice from './MacDevice'
 
 const MacSecurity = {
@@ -83,28 +83,14 @@ const MacSecurity = {
     return result.fileVaultEnabled === 'On'
   },
 
-  // TODO when branching logic works in kmd
   async screenLock (root, args, context) {
-    const result = await kmd('screen-lock', context)
-
-    const {idleDelay, lockEnabled} = result.screen
-    if (parseInt(idleDelay, 10) > 0 && lockEnabled === "1") {
-      return true;
-    }
-
-    // fallback for newer macOS versions where the screensaver timer is
-    // unset/never and the lock is driven by display sleep
-    const totalDelay = await MacDevice.screenLockDelay(root, args, context)
-    return totalDelay >= 0 && lockEnabled === "1";
+    const lockSeconds = await MacDevice.screenLockDelay(root, args, context)
+    return lockSeconds > 0
   },
 
   async screenIdle (root, args, context) {
-
-    const { screenIdle } = args
-    const totalDelay = await MacDevice.screenLockDelay(root, args, context);
-    const delayOk = totalDelay > 0 && semver.satisfies(semver.coerce(totalDelay.toString()), screenIdle);
-    const idleOk = await this.screenLock(root, args, context);
-    return delayOk && idleOk
+    const lockSeconds = await MacDevice.screenLockDelay(root, args, context)
+    return lockSecondsWithin(lockSeconds, args.screenIdle)
   },
 
   async firewall (root, args, context) {
