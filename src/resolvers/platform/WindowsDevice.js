@@ -1,5 +1,6 @@
 import kmd from "../../lib/kmd";
 import { safeParseInt } from "../../lib/scripts";
+import { windowsScreenLock } from "../../lib/screenLock/windows";
 
 export default {
   async friendlyName(root, args, context) {
@@ -11,26 +12,18 @@ export default {
     return null;
   },
 
+  // seconds until the session locks, -1 when it never locks or nothing could
+  // be read. Never throws: an error here would fail the whole scan query.
   async screenLockDelay(root, args, context) {
     try {
-      const lock = await kmd("screensaver", context);
-      const screenlockDelay = safeParseInt(lock.screenlockDelay);
-      let screenSaveTimeout;
-      try {
-        const lockwithPolicy = await kmd("screensaver-policy", context);
-        screenSaveTimeout = safeParseInt(lockwithPolicy.screenSaveTimeout);
-      } catch (e) {
-        log.error(
-          "windowsDevice:screenLockDelay:lockwithPolicy::crash",
-          e.toString()
-        );
-      }
-
-      if (screenlockDelay === -1) return screenSaveTimeout;
-      else return screenlockDelay;
+      const [screensaver, collected] = await Promise.all([
+        kmd("screensaver", context),
+        kmd("screen-lock", context),
+      ]);
+      return windowsScreenLock(screensaver, collected).lockSeconds;
     } catch (error) {
-      log.error("windowsDevice:screenLockDelay::crash", error.toString());
-      return 0;
+      console.error("windowsDevice:screenLockDelay", error);
+      return -1;
     }
   },
 
