@@ -1,4 +1,5 @@
 import MacSecurity from './MacSecurity'
+import MacDevice from './MacDevice'
 import { DEFAULT_DARWIN_APP_PATH } from '../../constants'
 import kmd from '../../lib/kmd'
 
@@ -72,10 +73,13 @@ describe('MacOS screen lock resolvers', () => {
   it('fails, without throwing, when the script could not run', async () => {
     // compileAndRun returns `true` when a kmd script throws
     kmd.mockResolvedValue(true)
+    expect(await MacDevice.screenLockDelay(null, {}, {})).toBe(-1)
     expect(await MacSecurity.screenLock(null, {}, {})).toBe(false)
     expect(await MacSecurity.screenIdle(null, { screenIdle: '<=900' }, {})).toBe(false)
 
     kmd.mockRejectedValue(new Error('boom'))
+    expect(await MacDevice.screenLockDelay(null, {}, {})).toBe(-1)
     expect(await MacSecurity.screenLock(null, {}, {})).toBe(false)
+    expect(await MacSecurity.screenIdle(null, { screenIdle: '<=900' }, {})).toBe(false)
   })
 })

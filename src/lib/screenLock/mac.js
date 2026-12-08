@@ -48,16 +48,21 @@ export function parseScreensaverPrefs(output) {
   };
 }
 
-// Seconds between the password being required and the screen saver or
-// display sleep starting. A configuration profile forces its values on the
-// user, so they win over what the keybag helper reports.
+// Seconds between the screen saver or display sleep starting and the password
+// being required. The keybag (helper, then sysadminctl) is what macOS checks
+// on unlock; a profile's values are what the admin asked for. When they
+// disagree the weaker lock counts: a forced "password off" or a live "off"
+// means not locked, otherwise the longer of the two delays.
 export function passwordDelaySeconds({ helper, sysadminctl, managed }) {
   if (managed.askForPassword === 0) return NOT_LOCKED;
-  if (typeof managed.askForPasswordDelay === "number" && managed.askForPasswordDelay >= 0) {
-    return Math.round(managed.askForPasswordDelay);
-  }
   const observed = firstDefined(helper.delay, sysadminctl.delay);
-  return observed === undefined ? NOT_LOCKED : observed;
+  if (observed === NOT_LOCKED) return NOT_LOCKED;
+  const forced =
+    typeof managed.askForPasswordDelay === "number" && managed.askForPasswordDelay >= 0
+      ? Math.round(managed.askForPasswordDelay)
+      : undefined;
+  const known = [observed, forced].filter((v) => typeof v === "number");
+  return known.length ? Math.max(...known) : NOT_LOCKED;
 }
 
 // Lock time = min(screen saver idle, display sleep) + password delay, in
@@ -78,7 +83,9 @@ export function macScreenLock(raw) {
     },
   });
 
-  const idleSeconds = prefs.idleTime.value;
+  // payload fields are Int; a real-valued idleTime must not reject the scan
+  const idleSeconds =
+    prefs.idleTime.value === undefined ? undefined : Math.round(prefs.idleTime.value);
   const displayMinutes = displaySleepMinutes(screen.pmsetCustom, screen.pmset);
   const timer = shortestTimer([
     idleSeconds,

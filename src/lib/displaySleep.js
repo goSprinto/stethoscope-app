@@ -1,10 +1,10 @@
 // Display sleep timer in minutes for the screen lock check, from
 // `pmset -g custom`, which lists every power source. A laptop is judged by
-// its shortest finite timer: "never" on AC is the common setup for a docked
-// laptop and must not fail it when battery sleeps the display. UPS Power is
-// ignored because it only applies during an outage. Falls back to the active
-// source (`pmset -g`). Returns 0 when every source is "never", -1 when no
-// value is available.
+// its weakest source, which also keeps the result stable between scans on
+// battery and on AC: "never" (0) on battery or AC means never, otherwise the
+// longest timer. A docked laptop set to "never" on AC never locks at the desk.
+// UPS Power is ignored because it only applies during an outage. Falls back to
+// the active source (`pmset -g`). Returns -1 when no value is available.
 export function parsePmsetCustom(custom) {
   const sources = {};
   let current = null;
@@ -38,6 +38,6 @@ export default function displaySleepMinutes(custom, active) {
     const fallback = parseInt(match ? match[1] : active, 10);
     return Number.isNaN(fallback) ? -1 : fallback;
   }
-  const finite = values.filter((v) => v > 0);
-  return finite.length ? Math.min(...finite) : 0;
+  if (values.includes(0)) return 0;
+  return Math.max(...values);
 }

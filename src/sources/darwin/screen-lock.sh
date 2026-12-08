@@ -13,15 +13,18 @@ tryExec
 save screen.helper
 remove path
 
-# prints to STDERR only
-tryExec sh -c 'sysadminctl -screenLock status 2>&1'
+# prints to STDERR only. macOS has no `timeout`: perl's alarm survives both
+# execs and kills sysadminctl after 5 s, and stdin is closed, so a hang or a
+# prompt can't hold up the whole scan.
+tryExec /usr/bin/perl -e 'alarm 5; exec @ARGV' sh -c 'exec sysadminctl -screenLock status 2>&1 </dev/null'
 save screen.sysadminctl
 remove buffer
 
-# Screen saver preferences as macOS applies them: CFPreferences resolves every
-# layer (configuration profile, user, ByHost) and says whether a profile forces
-# the value, which reading the plists ourselves would have to re-implement.
-tryExec osascript -l JavaScript -e 'ObjC.import(\"Foundation\");var d=$(\"com.apple.screensaver\"),o={};[\"idleTime\",\"askForPassword\",\"askForPasswordDelay\"].forEach(function(k){var v=ObjC.castRefToObject($.CFPreferencesCopyAppValue($(k),d));o[k]={value:v.isNil()?null:ObjC.deepUnwrap(v),forced:$.CFPreferencesAppValueIsForced($(k),d)}});JSON.stringify(o)'
+# Screen saver preferences: a value a configuration profile forces, read with
+# CFPreferences so every profile layer counts; otherwise the per-Mac (ByHost)
+# value System Settings writes. Other user layers, e.g. `defaults write -g`,
+# are left out because the screen saver may not honour them.
+tryExec osascript -l JavaScript -e 'ObjC.import(\"Foundation\");var d=$(\"com.apple.screensaver\"),o={};[\"idleTime\",\"askForPassword\",\"askForPasswordDelay\"].forEach(function(k){var f=$.CFPreferencesAppValueIsForced($(k),d),v=ObjC.castRefToObject(f?$.CFPreferencesCopyAppValue($(k),d):$.CFPreferencesCopyValue($(k),d,$.kCFPreferencesCurrentUser,$.kCFPreferencesCurrentHost));o[k]={value:v.isNil()?null:ObjC.deepUnwrap(v),forced:f}});JSON.stringify(o)'
 save screen.prefs
 remove buffer
 

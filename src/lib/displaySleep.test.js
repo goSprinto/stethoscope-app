@@ -28,17 +28,15 @@ describe("parsePmsetCustom", () => {
 });
 
 describe("displaySleepMinutes", () => {
-  it("takes the shortest finite timer across power sources", () => {
-    expect(displaySleepMinutes(custom(2, 10), "2")).toBe(2);
-    expect(displaySleepMinutes(custom(10, 2), "2")).toBe(2);
+  it("takes the longest timer across power sources", () => {
+    expect(displaySleepMinutes(custom(2, 30), "2")).toBe(30);
+    expect(displaySleepMinutes(custom(30, 2), "2")).toBe(30);
   });
 
-  it("does not let never (0) on AC fail a laptop", () => {
-    expect(displaySleepMinutes(custom(2, 0), "0")).toBe(2);
-    expect(displaySleepMinutes(fixture("pmset-custom-laptop-ac-never.txt"))).toBe(2);
-  });
-
-  it("is never (0) when every source is never", () => {
+  it("is never (0) when battery or AC is never", () => {
+    expect(displaySleepMinutes(custom(2, 0), "2")).toBe(0);
+    expect(displaySleepMinutes(custom(0, 2), "2")).toBe(0);
+    expect(displaySleepMinutes(fixture("pmset-custom-laptop-ac-never.txt"))).toBe(0);
     expect(displaySleepMinutes(custom(0, 0), "0")).toBe(0);
   });
 

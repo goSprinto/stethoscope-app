@@ -42,6 +42,10 @@ describe("parseLockHelper", () => {
     expect(parseLockHelper(fixture("helper-off.txt"))).toEqual({ delay: -1 });
   });
 
+  it("reads the password being off even with a delay listed", () => {
+    expect(parseLockHelper("Screenlock enabled: 0\nScreenlock starts after: 5 secs")).toEqual({ delay: -1 });
+  });
+
   it("returns null when the helper printed nothing", () => {
     expect(parseLockHelper("")).toEqual({ delay: null });
     expect(parseLockHelper(undefined)).toEqual({ delay: null });
@@ -93,9 +97,16 @@ describe("passwordDelaySeconds", () => {
     expect(passwordDelaySeconds({ helper: none, sysadminctl: { delay: 300 }, managed: {} })).toBe(300);
   });
 
-  it("lets a profile's delay and askForPassword win", () => {
+  it("takes the longer of the profile's and the live delay", () => {
     expect(passwordDelaySeconds({ helper: { delay: 5 }, sysadminctl: none, managed: { askForPasswordDelay: 60 } })).toBe(60);
+    expect(passwordDelaySeconds({ helper: { delay: 3600 }, sysadminctl: none, managed: { askForPasswordDelay: 5 } })).toBe(3600);
+    expect(passwordDelaySeconds({ helper: none, sysadminctl: none, managed: { askForPasswordDelay: 60 } })).toBe(60);
+  });
+
+  it("is -1 when the profile or the live state turns the password off", () => {
     expect(passwordDelaySeconds({ helper: { delay: 5 }, sysadminctl: none, managed: { askForPassword: 0 } })).toBe(-1);
+    expect(passwordDelaySeconds({ helper: { delay: -1 }, sysadminctl: none, managed: { askForPasswordDelay: 5 } })).toBe(-1);
+    expect(passwordDelaySeconds({ helper: none, sysadminctl: { delay: -1 }, managed: { askForPasswordDelay: 5 } })).toBe(-1);
   });
 
   it("is -1 when nothing could be read", () => {
@@ -121,9 +132,24 @@ describe("macScreenLock", () => {
   });
 
   it("locks on display sleep when it is shorter than the screen saver", () => {
-    const screen = { ...liveMac(), prefs: fixture("cfprefs-user-600.json"), pmsetCustom: fixture("pmset-custom-laptop-ac-never.txt") };
-    // battery display sleep 2 min beats the 600 s screen saver; AC "never" doesn't fail the laptop
+    const pmsetCustom = "Battery Power:\n displaysleep         2\nAC Power:\n displaysleep         2\n";
+    const screen = { ...liveMac(), prefs: fixture("cfprefs-user-600.json"), pmsetCustom };
     expect(macScreenLock(screen).lockSeconds).toBe(120);
+  });
+
+  it("ignores a laptop's battery display sleep when AC is never", () => {
+    const screen = { ...liveMac(), prefs: fixture("cfprefs-user-600.json"), pmsetCustom: fixture("pmset-custom-laptop-ac-never.txt") };
+    expect(macScreenLock(screen).lockSeconds).toBe(600);
+  });
+
+  it("does not lock a laptop that is never on AC and has no screen saver", () => {
+    const screen = { ...liveMac(), prefs: fixture("cfprefs-never.json"), pmsetCustom: fixture("pmset-custom-laptop-ac-never.txt") };
+    expect(macScreenLock(screen).lockSeconds).toBe(-1);
+  });
+
+  it("rounds a real-valued idle time to whole seconds", () => {
+    const screen = { ...liveMac(), prefs: prefs({ idleTime: [300.6, true], askForPassword: [true, true] }) };
+    expect(macScreenLock(screen)).toMatchObject({ lockSeconds: 301, idleSeconds: 301 });
   });
 
   it("locks on display sleep when the screen saver is never", () => {
@@ -135,7 +161,7 @@ describe("macScreenLock", () => {
     expect(macScreenLock(screen).lockSeconds).toBe(7200 + 5);
   });
 
-  it("adds the profile's password delay", () => {
+  it("adds the profile's password delay when it is longer than the live one", () => {
     const screen = { ...liveMac(), prefs: fixture("cfprefs-managed-delay-60.json") };
     expect(macScreenLock(screen).lockSeconds).toBe(600 + 60);
   });
