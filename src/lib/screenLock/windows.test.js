@@ -60,6 +60,16 @@ describe("parsePowercfgQuery", () => {
   it("returns nulls when powercfg failed", () => {
     expect(parsePowercfgQuery("")).toEqual({ ac: null, dc: null });
   });
+
+  it("returns nulls rather than the range when the current indexes are missing", () => {
+    const cut = fixture("powercfg-videoidle-600-300.txt")
+      .split(/\r?\n/)
+      .filter((line) => !/Current/.test(line))
+      .join("\r\n");
+    expect(parsePowercfgQuery(cut)).toEqual({ ac: null, dc: null });
+    const stopped = cut.replace(/\s*Possible Settings units.*$/s, "");
+    expect(parsePowercfgQuery(stopped)).toEqual({ ac: null, dc: null });
+  });
 });
 
 describe("parsePowerPolicy", () => {

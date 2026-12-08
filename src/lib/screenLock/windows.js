@@ -41,12 +41,21 @@ export function regValues(output) {
 }
 
 // `powercfg /query <scheme> <subgroup> <setting>`. The labels are localized,
-// but the AC and DC indexes are always the last two hex numbers.
+// but the AC and DC indexes are always the last two lines, each ending in a
+// hex number. The line before them never does: if it did, the output stopped
+// inside the Minimum/Maximum/increment block, and taking those would read
+// e.g. "increment 0x1" as a 1-second timer.
+const HEX_AT_END = /\b0x([0-9a-f]+)\s*$/i;
+
 export function parsePowercfgQuery(output) {
-  const hex = String(output || "").match(/0x[0-9a-f]+/gi) || [];
-  if (hex.length < 2) return { ac: null, dc: null };
-  const [ac, dc] = hex.slice(-2).map((h) => parseInt(h, 16));
-  return { ac, dc };
+  const lines = String(output || "")
+    .split(/\r?\n/)
+    .filter((line) => line.trim());
+  const [before, acLine, dcLine] = lines.slice(-3);
+  const ac = HEX_AT_END.exec(acLine || "");
+  const dc = HEX_AT_END.exec(dcLine || "");
+  if (lines.length < 3 || !ac || !dc || HEX_AT_END.test(before)) return { ac: null, dc: null };
+  return { ac: parseInt(ac[1], 16), dc: parseInt(dc[1], 16) };
 }
 
 // Group Policy power settings (`reg query ...\PowerSettings /s`), per GUID
