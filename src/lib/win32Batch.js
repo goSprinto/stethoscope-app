@@ -66,6 +66,7 @@ try {
       active = [string]$desk.ScreenSaverActive
       secure = [string]$desk.ScreenSaverSecure
       timeout = [string]$desk.ScreenSaverTimeout
+      executable = [string]$desk.ScreenSaverExecutable
     }
   }
 } catch { $failed += 'desktop' }
@@ -169,6 +170,7 @@ export const mappers = {
       screensaverEnabled: blankToUndefined(desktop.active),
       screenlockEnabled: blankToUndefined(desktop.secure),
       screenlockDelay: extract(desktop.timeout, /^([0-9]+)/) || "-1",
+      screensaverExecutable: blankToUndefined(desktop.executable),
     };
   },
 

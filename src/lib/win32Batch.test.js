@@ -5,7 +5,7 @@ const batch = (overrides = {}) => ({
   csp: { uuid: "4C4C4544-0042-3510-8052-B4C04F4E4D32", vendor: "Dell Inc.", version: "1.0" },
   machineGuid: "a1b2c3d4-e5f6-7890-abcd-ef0123456789",
   bitlocker: "1",
-  desktop: { active: "True", secure: "True", timeout: "600" },
+  desktop: { active: "True", secure: "True", timeout: "600", executable: "C:\\Windows\\system32\\scrnsave.scr" },
   av: [{ name: "Windows Defender", productState: "397568" }],
   failed: [],
   ...overrides,
@@ -38,6 +38,7 @@ describe("win32 batch mappers", () => {
       screensaverEnabled: "True",
       screenlockEnabled: "True",
       screenlockDelay: "600",
+      screensaverExecutable: "C:\\Windows\\system32\\scrnsave.scr",
     });
     expect(mapBatchResult("screensaver", batch({ desktop: null }))).toEqual({ screenlockDelay: "-1" });
   });

@@ -73,14 +73,17 @@ export function hasModernStandby(output) {
 const isOn = (value) => /^(1|true)$/i.test(String(value));
 
 // secure screen saver: policy values (HKCU\Software\Policies\...\Desktop)
-// win over the user's own (Win32_Desktop)
+// win over the user's own (Win32_Desktop). A screen saver only runs when one
+// is selected: picking "(None)" leaves ScreenSaveActive and
+// ScreenSaverIsSecure on, so without an executable they say nothing.
 export function screenSaverSeconds(user, policy) {
   const pick = (policyValue, userValue) =>
     policyValue !== undefined && policyValue !== null && policyValue !== "" ? policyValue : userValue;
   const active = pick(policy.screensaveactive, user.screensaverEnabled);
   const secure = pick(policy.screensaverissecure, user.screenlockEnabled);
   const timeout = toNumber(pick(policy.screensavetimeout, user.screenlockDelay));
-  if (!isOn(active) || !isOn(secure)) return NOT_LOCKED;
+  const executable = String(pick(policy["scrnsave.exe"], user.screensaverExecutable) || "").trim();
+  if (!isOn(active) || !isOn(secure) || !executable) return NOT_LOCKED;
   return timeout > 0 ? timeout : NOT_LOCKED;
 }
 

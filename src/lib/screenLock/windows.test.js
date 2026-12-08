@@ -19,7 +19,12 @@ const fixture = (name) =>
 
 // screensaver.sh / the win32 batch, for a user whose screen saver is off
 const screenSaverOff = { screensaverEnabled: "False", screenlockEnabled: "False", screenlockDelay: "600" };
-const screenSaverOn = { screensaverEnabled: "True", screenlockEnabled: "True", screenlockDelay: "1200" };
+const screenSaverOn = {
+  screensaverEnabled: "True",
+  screenlockEnabled: "True",
+  screenlockDelay: "1200",
+  screensaverExecutable: "C:\\Windows\\system32\\scrnsave.scr",
+};
 
 describe("parseRegQuery", () => {
   it("reads DWORDs as numbers and value names case-insensitively", () => {
@@ -86,6 +91,13 @@ describe("screenSaverSeconds", () => {
     const policy = regValues(fixture("reg-desktop-policy-600.txt"));
     expect(screenSaverSeconds(screenSaverOff, policy)).toBe(600);
     expect(screenSaverSeconds(screenSaverOn, { screensaverissecure: "0" })).toBe(-1);
+  });
+
+  it("does not lock when no screen saver is selected", () => {
+    const none = { ...screenSaverOn, screensaverExecutable: undefined };
+    expect(screenSaverSeconds(none, {})).toBe(-1);
+    expect(screenSaverSeconds(none, { "scrnsave.exe": "scrnsave.scr" })).toBe(1200);
+    expect(screenSaverSeconds(none, regValues(fixture("reg-desktop-policy-600.txt")))).toBe(600);
   });
 
   it("is -1 when nothing was read", () => {
