@@ -142,10 +142,130 @@ export default class ApiService {
           "User-Agent": process.env.USER_AGENT,
         }
       });
-      
-      return response.policy;
+
+      // `settings` holds what Sprinto wants the AI sensor to do on this device.
+      return { policy: response.policy, settings: response.settings };
     } catch (err) {
       log.error("services-->api:getPolicy", {
+        err: describeError(err),
+        baseUrl,
+        retryCount: err.retryCount
+      });
+      throw err;
+    }
+  }
+
+  // The apps on this device by name only: Sprinto decides which ones are AI.
+  static async reportDiscoveredVendors(baseUrl, token, discoveredVendors) {
+    try {
+      await this.makeRequest({
+        method: 'post',
+        url: `${baseUrl}/drsprinto/api/v1/reportDiscoveredVendors`,
+        data: { data: { discoveredVendors } },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "User-Agent": process.env.USER_AGENT,
+        }
+      });
+
+      log.info("services-->api:reportDiscoveredVendors", { baseUrl, count: discoveredVendors.length });
+      return true;
+    } catch (err) {
+      log.error("services-->api:reportDiscoveredVendors", {
+        err: describeError(err),
+        baseUrl,
+        retryCount: err.retryCount
+      });
+      throw err;
+    }
+  }
+
+  // The org's signed Trust Cortex set, the same token the browser extension gets, for the AI sensor to mask prompts with.
+  static async getCortexDetectorSetToken(baseUrl, token) {
+    try {
+      const response = await this.makeRequest({
+        method: 'get',
+        url: `${baseUrl}/drsprinto/api/v1/cortexDetectorSet`,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "User-Agent": process.env.USER_AGENT,
+        }
+      });
+      return response.token || null;
+    } catch (err) {
+      log.error("services-->api:getCortexDetectorSetToken", {
+        err: describeError(err),
+        baseUrl,
+        retryCount: err.retryCount
+      });
+      throw err;
+    }
+  }
+
+  // The org's signed Trust Cortex settings, each AI app's site, and the apps whose prompt box the sensor may read.
+  static async getCortexSettings(baseUrl, token) {
+    try {
+      const response = await this.makeRequest({
+        method: 'get',
+        url: `${baseUrl}/drsprinto/api/v1/cortexSettings`,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "User-Agent": process.env.USER_AGENT,
+        }
+      });
+      return { settingsToken: response.token || null, apps: response.apps || [], promptApps: response.promptApps || [] };
+    } catch (err) {
+      log.error("services-->api:getCortexSettings", {
+        err: describeError(err),
+        baseUrl,
+        retryCount: err.retryCount
+      });
+      throw err;
+    }
+  }
+
+  // The apps the sensor stopped and the prompts sent under the org's policies; only counts are logged, never a prompt.
+  static async reportCortexEvents(baseUrl, token, { appBlocks, prompts }) {
+    try {
+      await this.makeRequest({
+        method: 'post',
+        url: `${baseUrl}/drsprinto/api/v1/reportCortexEvents`,
+        data: { data: { appBlocks, prompts } },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "User-Agent": process.env.USER_AGENT,
+        }
+      });
+
+      log.info("services-->api:reportCortexEvents", { baseUrl, appBlocks: appBlocks.length, prompts: prompts.length });
+      return true;
+    } catch (err) {
+      log.error("services-->api:reportCortexEvents", {
+        err: describeError(err),
+        baseUrl,
+        retryCount: err.retryCount
+      });
+      throw err;
+    }
+  }
+
+  // The AI sensor's report, sent as collected: Sprinto keeps only the fields it uses.
+  static async reportAiInventory(baseUrl, token, aiInventory) {
+    try {
+      await this.makeRequest({
+        method: 'post',
+        url: `${baseUrl}/drsprinto/api/v1/reportAiInventory`,
+        data: { data: { aiInventory } },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "User-Agent": process.env.USER_AGENT,
+        }
+      });
+
+      log.info("services-->api:reportAiInventory", { baseUrl });
+      return true;
+    } catch (err) {
+      log.error("services-->api:reportAiInventory", {
         err: describeError(err),
         baseUrl,
         retryCount: err.retryCount
