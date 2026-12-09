@@ -728,6 +728,26 @@ ipcMain.on("auth:logout", (event) => {
   }
 });
 
+// checks the saved token with Sprinto after an app update; never rejects.
+// A token that can't be read counts as unreachable, so the check is retried
+// rather than signing the device out
+ipcMain.handle("auth:verifyStoredToken", async (event, baseUrl) => {
+  const apiBaseUrl = checkedBaseUrl(baseUrl, "auth:verifyStoredToken");
+  if (!apiBaseUrl) return { ok: false, reason: "unreachable" };
+  let token;
+  try {
+    token = AuthService.getAccessToken();
+  } catch (err) {
+    log.error("auth:verifyStoredToken - could not read the saved token", err);
+    return { ok: false, reason: "unreachable" };
+  }
+  return verifyConnection(
+    (url, accessToken) => ApiService.getPolicy(url, accessToken),
+    apiBaseUrl,
+    token
+  );
+});
+
 // External API calls
 // `handle`, not `on`: this makes a network request, and a sendSync caller
 // would block the renderer for its entire duration -- up to 46s once the

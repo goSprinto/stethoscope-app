@@ -17,6 +17,10 @@ import yaml from "js-yaml";
 import "./App.css";
 import ConnectToSprintoApp from "./components/ConnectToSprintoApp";
 import OfflineSprintoApp from "./components/OfflineSprintoApp";
+import {
+  noteAppVersion,
+  checkConnectionAfterUpdate,
+} from "./lib/connectionAfterUpdate";
 const socket = openSocket(HOST);
 
 // CRA doesn't like importing native node modules
@@ -80,13 +84,7 @@ class App extends Component {
     // append app version to title
     document.querySelector("title").textContent += ` (v${pkg.version})`;
 
-    // check latest appversion here
-    const latestAppVersion = await settings.get("drSprintoAppVersion");
-
-    if (latestAppVersion !== pkg.version) {
-      await settings.set("drSprintoAppVersion", pkg.version);
-      await settings.set("isSprintoAppConnected", false);
-    }
+    noteAppVersion(settings, pkg.version);
 
     const deviceLogLastReportedOnTS = await settings.get(
       "deviceLogLastReportedOn"
@@ -410,8 +408,16 @@ class App extends Component {
           let policy = null;
           let policyLastSyncedOn = this.state.policyLastSyncedOn;
           // Fetch the latest policy from the API directly
-          if (this.state.isSprintoAppConnected) {
-            const baseUrl = settings.get("sprintoAPPBaseUrl");
+          const baseUrl = settings.get("sprintoAPPBaseUrl");
+          const connected =
+            this.state.isSprintoAppConnected &&
+            (await checkConnectionAfterUpdate(settings, () =>
+              ipcRenderer.invoke("auth:verifyStoredToken", baseUrl)
+            ));
+          if (connected !== this.state.isSprintoAppConnected) {
+            this.setState({ isSprintoAppConnected: false });
+          }
+          if (connected) {
             policy = await ipcRenderer.invoke("api:getPolicy", baseUrl);
             if (policy) {
               policyLastSyncedOn = new Date();
