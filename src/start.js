@@ -665,6 +665,11 @@ function enableAppDebugger() {
   }
 }
 
+// Windows shows a notification only under the id the installer gives the Start menu shortcut: build.appId in package.json.
+if (IS_WIN) {
+  app.setAppUserModelId("com.sprinto.drsprinto");
+}
+
 const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
