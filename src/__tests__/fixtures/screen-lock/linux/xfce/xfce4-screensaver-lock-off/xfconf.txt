@@ -1,4 +1,0 @@
-/lock/enabled                 false
-/lock/saver-activation/delay  1
-/saver/idle-activation/delay  10
-exit=0

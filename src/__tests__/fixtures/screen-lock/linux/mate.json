@@ -1,0 +1,90 @@
+{
+  "1.28-defaults": {
+    "lockdown": [
+      "org.mate.lockdown disable-application-handlers false",
+      "org.mate.lockdown disable-command-line false",
+      "org.mate.lockdown disable-lock-screen false",
+      "org.mate.lockdown disable-log-out false",
+      "org.mate.lockdown disable-print-setup false",
+      "org.mate.lockdown disable-printing false",
+      "org.mate.lockdown disable-save-to-disk false",
+      "org.mate.lockdown disable-theme-settings false",
+      "org.mate.lockdown disable-user-switching false"
+    ],
+    "screensaver": [
+      "org.mate.screensaver cycle-delay 10",
+      "org.mate.screensaver embedded-keyboard-command ''",
+      "org.mate.screensaver embedded-keyboard-enabled false",
+      "org.mate.screensaver idle-activation-enabled true",
+      "org.mate.screensaver lock-delay 0",
+      "org.mate.screensaver lock-dialog-date-format 'locale'",
+      "org.mate.screensaver lock-dialog-theme 'default'",
+      "org.mate.screensaver lock-dialog-time-format 'locale'",
+      "org.mate.screensaver lock-enabled true",
+      "org.mate.screensaver logout-command ''",
+      "org.mate.screensaver logout-delay 120",
+      "org.mate.screensaver logout-enabled false",
+      "org.mate.screensaver mode 'blank-only'",
+      "org.mate.screensaver picture-filename '/usr/share/backgrounds/mate/desktop/Stripes.png'",
+      "org.mate.screensaver power-management-delay 30",
+      "org.mate.screensaver screensaver-arguments @a{ss} {}",
+      "org.mate.screensaver status-message-enabled true",
+      "org.mate.screensaver themes @as []",
+      "org.mate.screensaver user-switch-enabled true"
+    ],
+    "session": [
+      "org.mate.session auto-save-session false",
+      "org.mate.session default-session ['mate-settings-daemon']",
+      "org.mate.session gnome-compat-startup ['keyring', 'smproxy']",
+      "org.mate.session idle-delay 5",
+      "org.mate.session logout-prompt true",
+      "org.mate.session logout-timeout 60",
+      "org.mate.session required-components-list ['windowmanager', 'panel', 'filemanager', 'dock']",
+      "org.mate.session session-start 0",
+      "org.mate.session show-hidden-apps false",
+      "org.mate.session.required-components dock ''",
+      "org.mate.session.required-components filemanager 'caja'",
+      "org.mate.session.required-components panel 'mate-panel'",
+      "org.mate.session.required-components windowmanager 'marco'"
+    ]
+  },
+  "idle-10-delay-2": {
+    "lockdown": [
+      "org.mate.lockdown disable-lock-screen false"
+    ],
+    "screensaver": [
+      "org.mate.screensaver idle-activation-enabled true",
+      "org.mate.screensaver lock-delay 2",
+      "org.mate.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.mate.session idle-delay 10"
+    ]
+  },
+  "idle-activation-off": {
+    "lockdown": [
+      "org.mate.lockdown disable-lock-screen false"
+    ],
+    "screensaver": [
+      "org.mate.screensaver idle-activation-enabled false",
+      "org.mate.screensaver lock-delay 2",
+      "org.mate.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.mate.session idle-delay 10"
+    ]
+  },
+  "lock-screen-disabled": {
+    "lockdown": [
+      "org.mate.lockdown disable-lock-screen true"
+    ],
+    "screensaver": [
+      "org.mate.screensaver idle-activation-enabled true",
+      "org.mate.screensaver lock-delay 2",
+      "org.mate.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.mate.session idle-delay 10"
+    ]
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "xfce4-screensaver-defaults": {
+    "lightLocker": [
+      "apps.light-locker idle-hint false",
+      "apps.light-locker late-locking false",
+      "apps.light-locker lock-after-screensaver uint32 5",
+      "apps.light-locker lock-on-lid false",
+      "apps.light-locker lock-on-suspend true"
+    ],
+    "lockers": [
+      "3011 /usr/local/bin/xfce4-screensaver 600"
+    ],
+    "xfconf": [
+      "exit=0"
+    ]
+  },
+  "xfce4-screensaver-10-1": {
+    "lightLocker": [
+      "apps.light-locker lock-after-screensaver uint32 5"
+    ],
+    "lockers": [
+      "3011 /usr/local/bin/xfce4-screensaver 600"
+    ],
+    "xfconf": [
+      "/lock/saver-activation/delay  1",
+      "/saver/idle-activation/delay  10",
+      "exit=0"
+    ]
+  },
+  "xfce4-screensaver-lock-off": {
+    "lightLocker": [
+      "apps.light-locker lock-after-screensaver uint32 5"
+    ],
+    "lockers": [
+      "3011 /usr/local/bin/xfce4-screensaver 600"
+    ],
+    "xfconf": []
+  },
+  "xfce4-screensaver-no-session-bus": {
+    "lightLocker": [
+      "apps.light-locker lock-after-screensaver uint32 5"
+    ],
+    "lockers": [
+      "2385 /usr/local/bin/xfce4-screensaver 600"
+    ],
+    "xfconf": [
+      "Failed to init libxfconf: Failed to execute child process ?dbus-launch? (No such file or directory).",
+      "exit=1"
+    ],
+    "xset": [
+      "Screen Saver:",
+      "  timeout:  600    cycle:  600"
+    ]
+  },
+  "light-locker-300": {
+    "lightLocker": [
+      "apps.light-locker lock-after-screensaver uint32 5"
+    ],
+    "lockers": [
+      "2381 /usr/local/bin/light-locker 600"
+    ],
+    "xfconf": [
+      "exit=0"
+    ],
+    "xset": [
+      "Screen Saver:",
+      "  timeout:  300    cycle:  600"
+    ]
+  },
+  "light-locker-lock-after-off": {
+    "lightLocker": [
+      "apps.light-locker lock-after-screensaver uint32 0"
+    ],
+    "lockers": [
+      "2381 /usr/local/bin/light-locker 600"
+    ],
+    "xfconf": [
+      "exit=0"
+    ],
+    "xset": [
+      "Screen Saver:",
+      "  timeout:  300    cycle:  600"
+    ]
+  },
+  "light-locker-saver-off": {
+    "lightLocker": [
+      "apps.light-locker lock-after-screensaver uint32 5"
+    ],
+    "lockers": [
+      "2381 /usr/local/bin/light-locker 600"
+    ],
+    "xfconf": [
+      "exit=0"
+    ],
+    "xset": [
+      "Screen Saver:",
+      "  timeout:  0    cycle:  600"
+    ]
+  }
+}

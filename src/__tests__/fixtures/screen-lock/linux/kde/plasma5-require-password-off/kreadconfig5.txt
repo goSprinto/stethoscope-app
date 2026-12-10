@@ -1,5 +1,0 @@
-Autolock=true
-Timeout=10
-Lock=true
-LockGrace=30
-RequirePassword=false

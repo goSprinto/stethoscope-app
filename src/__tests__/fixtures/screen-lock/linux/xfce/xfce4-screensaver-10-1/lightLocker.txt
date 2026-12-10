@@ -1,5 +1,0 @@
-apps.light-locker idle-hint false
-apps.light-locker late-locking false
-apps.light-locker lock-after-screensaver uint32 5
-apps.light-locker lock-on-lid false
-apps.light-locker lock-on-suspend true

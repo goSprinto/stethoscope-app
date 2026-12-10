@@ -1,9 +1,0 @@
-org.mate.lockdown disable-application-handlers false
-org.mate.lockdown disable-command-line false
-org.mate.lockdown disable-lock-screen false
-org.mate.lockdown disable-log-out false
-org.mate.lockdown disable-print-setup false
-org.mate.lockdown disable-printing false
-org.mate.lockdown disable-save-to-disk false
-org.mate.lockdown disable-theme-settings false
-org.mate.lockdown disable-user-switching false

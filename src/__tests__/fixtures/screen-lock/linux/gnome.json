@@ -1,0 +1,97 @@
+{
+  "ubuntu-24.04": {
+    "lockdown": [
+      "org.gnome.desktop.lockdown disable-application-handlers false",
+      "org.gnome.desktop.lockdown disable-command-line false",
+      "org.gnome.desktop.lockdown disable-lock-screen false",
+      "org.gnome.desktop.lockdown disable-log-out false",
+      "org.gnome.desktop.lockdown disable-print-setup false",
+      "org.gnome.desktop.lockdown disable-printing false",
+      "org.gnome.desktop.lockdown disable-save-to-disk false",
+      "org.gnome.desktop.lockdown disable-show-password false",
+      "org.gnome.desktop.lockdown disable-user-switching false",
+      "org.gnome.desktop.lockdown mount-removable-storage-devices-as-read-only false",
+      "org.gnome.desktop.lockdown user-administration-disabled false"
+    ],
+    "screensaver": [
+      "org.gnome.desktop.screensaver color-shading-type 'solid'",
+      "org.gnome.desktop.screensaver embedded-keyboard-command ''",
+      "org.gnome.desktop.screensaver embedded-keyboard-enabled false",
+      "org.gnome.desktop.screensaver idle-activation-enabled true",
+      "org.gnome.desktop.screensaver lock-delay uint32 0",
+      "org.gnome.desktop.screensaver lock-enabled true",
+      "org.gnome.desktop.screensaver logout-command ''",
+      "org.gnome.desktop.screensaver logout-delay uint32 7200",
+      "org.gnome.desktop.screensaver logout-enabled false",
+      "org.gnome.desktop.screensaver picture-opacity 100",
+      "org.gnome.desktop.screensaver picture-options 'zoom'",
+      "org.gnome.desktop.screensaver picture-uri 'file:///usr/share/backgrounds/gnome/adwaita-timed.xml'",
+      "org.gnome.desktop.screensaver primary-color '#023c88'",
+      "org.gnome.desktop.screensaver secondary-color '#5789ca'",
+      "org.gnome.desktop.screensaver show-full-name-in-top-bar true",
+      "org.gnome.desktop.screensaver status-message-enabled true",
+      "org.gnome.desktop.screensaver ubuntu-lock-on-suspend true",
+      "org.gnome.desktop.screensaver user-switch-enabled true"
+    ],
+    "session": [
+      "org.gnome.desktop.session idle-delay uint32 300",
+      "org.gnome.desktop.session session-name 'gnome'"
+    ]
+  },
+  "debian-12-idle-600-delay-30": {
+    "lockdown": [
+      "org.gnome.desktop.lockdown disable-lock-screen false"
+    ],
+    "screensaver": [
+      "org.gnome.desktop.screensaver idle-activation-enabled true",
+      "org.gnome.desktop.screensaver lock-delay uint32 30",
+      "org.gnome.desktop.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.gnome.desktop.session idle-delay uint32 600",
+      "org.gnome.desktop.session session-name 'gnome'"
+    ]
+  },
+  "idle-never": {
+    "lockdown": [
+      "org.gnome.desktop.lockdown disable-lock-screen false"
+    ],
+    "screensaver": [
+      "org.gnome.desktop.screensaver idle-activation-enabled true",
+      "org.gnome.desktop.screensaver lock-delay uint32 30",
+      "org.gnome.desktop.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.gnome.desktop.session idle-delay uint32 0",
+      "org.gnome.desktop.session session-name 'gnome'"
+    ]
+  },
+  "lock-off": {
+    "lockdown": [
+      "org.gnome.desktop.lockdown disable-lock-screen false"
+    ],
+    "screensaver": [
+      "org.gnome.desktop.screensaver idle-activation-enabled true",
+      "org.gnome.desktop.screensaver lock-delay uint32 30",
+      "org.gnome.desktop.screensaver lock-enabled false"
+    ],
+    "session": [
+      "org.gnome.desktop.session idle-delay uint32 300",
+      "org.gnome.desktop.session session-name 'gnome'"
+    ]
+  },
+  "lock-screen-disabled": {
+    "lockdown": [
+      "org.gnome.desktop.lockdown disable-lock-screen true"
+    ],
+    "screensaver": [
+      "org.gnome.desktop.screensaver idle-activation-enabled true",
+      "org.gnome.desktop.screensaver lock-delay uint32 30",
+      "org.gnome.desktop.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.gnome.desktop.session idle-delay uint32 300",
+      "org.gnome.desktop.session session-name 'gnome'"
+    ]
+  }
+}

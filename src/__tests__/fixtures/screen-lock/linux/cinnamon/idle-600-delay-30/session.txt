@@ -1,4 +1,0 @@
-org.cinnamon.desktop.session idle-delay uint32 600
-org.cinnamon.desktop.session session-manager-uses-logind true
-org.cinnamon.desktop.session session-name 'cinnamon'
-org.cinnamon.desktop.session settings-daemon-uses-logind true

@@ -1,5 +1,0 @@
-Autolock=unset
-Timeout=10
-Lock=unset
-LockGrace=30
-RequirePassword=unset

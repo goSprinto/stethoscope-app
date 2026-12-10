@@ -1,0 +1,82 @@
+{
+  "plasma5-defaults": {
+    "kreadconfig5": [
+      "Autolock=unset",
+      "Timeout=unset",
+      "Lock=unset",
+      "LockGrace=unset",
+      "RequirePassword=unset"
+    ],
+    "kreadconfig6": [
+      "Autolock=",
+      "Timeout=",
+      "Lock=",
+      "LockGrace=",
+      "RequirePassword="
+    ]
+  },
+  "plasma6-timeout-10-grace-30": {
+    "kreadconfig5": [
+      "Autolock=",
+      "Timeout=",
+      "Lock=",
+      "LockGrace=",
+      "RequirePassword="
+    ],
+    "kreadconfig6": [
+      "Autolock=unset",
+      "Timeout=10",
+      "Lock=unset",
+      "LockGrace=30",
+      "RequirePassword=unset"
+    ]
+  },
+  "plasma6-autolock-off": {
+    "kreadconfig5": [
+      "Autolock=",
+      "Timeout=",
+      "Lock=",
+      "LockGrace=",
+      "RequirePassword="
+    ],
+    "kreadconfig6": [
+      "Autolock=false",
+      "Timeout=10",
+      "Lock=unset",
+      "LockGrace=30",
+      "RequirePassword=unset"
+    ]
+  },
+  "plasma6-lock-off": {
+    "kreadconfig5": [
+      "Autolock=",
+      "Timeout=",
+      "Lock=",
+      "LockGrace=",
+      "RequirePassword="
+    ],
+    "kreadconfig6": [
+      "Autolock=true",
+      "Timeout=10",
+      "Lock=false",
+      "LockGrace=30",
+      "RequirePassword=unset"
+    ]
+  },
+  "plasma6-require-password-off": {
+    "kreadconfig5": [
+      "Autolock=",
+      "Timeout=",
+      "Lock=",
+      "LockGrace=",
+      "RequirePassword="
+    ],
+    "kreadconfig6": [
+      "Autolock=true",
+      "Timeout=10",
+      "Lock=true",
+      "LockGrace=30",
+      "RequirePassword=false"
+    ]
+  }
+}

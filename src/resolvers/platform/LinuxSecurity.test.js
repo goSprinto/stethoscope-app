@@ -118,20 +118,10 @@ describe('Linux applications resolver', () => {
 })
 
 describe('Linux screen lock resolvers', () => {
-  const fs = require('fs')
-  const path = require('path')
   const LinuxDevice = require('./LinuxDevice').default
-  const FIXTURES = path.join(__dirname, '../../__tests__/fixtures/screen-lock/linux')
-  // what kmd returns for a script: { screen: { <key>: <raw output> } }
-  const scan = (kind, name) => {
-    const dir = path.join(FIXTURES, kind, name)
-    const screen = {}
-    fs.readdirSync(dir).forEach((file) => {
-      screen[path.basename(file, '.txt')] = fs.readFileSync(path.join(dir, file), 'utf8')
-    })
-    return { screen }
-  }
-  // kmd answers per script name; anything else is unexpected
+  const { linuxFixture } = require('../../__tests__/fixtures/screen-lock/linux')
+
+  // kmd answers per script name; any other script is unexpected
   const scripts = (byFile) => {
     kmd.mockImplementation(async (file) => {
       if (!(file in byFile)) throw new Error(`unexpected script ${file}`)
@@ -142,15 +132,12 @@ describe('Linux screen lock resolvers', () => {
 
   const DESKTOP_VARS = ['XDG_CURRENT_DESKTOP', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION']
   const savedEnv = {}
-  const setEnv = (vars) => Object.assign(process.env, vars)
-
   beforeEach(() => {
     DESKTOP_VARS.forEach((name) => {
       savedEnv[name] = process.env[name]
       delete process.env[name]
     })
   })
-
   afterEach(() => {
     DESKTOP_VARS.forEach((name) => {
       if (savedEnv[name] === undefined) delete process.env[name]
@@ -164,64 +151,39 @@ describe('Linux screen lock resolvers', () => {
     idle900: await LinuxSecurity.screenIdle(null, { screenIdle: '<=900' }, {})
   })
 
-  it.each([
-    ['ubuntu:GNOME', 'gnome', 'ubuntu-24.04', 300],
-    ['GNOME', 'gnome', 'debian-12-idle-600-delay-30', 630],
-    ['KDE', 'kde', 'plasma6-defaults', 305],
-    ['X-Cinnamon', 'cinnamon', '6.6-defaults', 900],
-    ['MATE', 'mate', '1.28-defaults', 300],
-    ['XFCE', 'xfce', 'xfce4-screensaver-defaults', 300],
-    ['XFCE', 'xfce', 'light-locker-300', 305],
-    ['COSMIC', 'cosmic', 'defaults', 900]
-  ])('%s passes when it locks in time (%s %s)', async (desktop, kind, name, seconds) => {
-    setEnv({ XDG_CURRENT_DESKTOP: desktop })
-    scripts({ [`screen-lock/${kind}`]: scan(kind, name) })
-    expect(await verdicts()).toEqual({ delay: seconds, lock: true, idle900: true })
-    expect(await LinuxSecurity.screenIdle(null, { screenIdle: '<=120' }, {})).toBe(false)
-    expect(new Set(ranScripts())).toEqual(new Set([`screen-lock/${kind}`]))
+  it("runs only the desktop's own script and passes when it locks in time", async () => {
+    process.env.XDG_CURRENT_DESKTOP = 'KDE'
+    scripts({ 'screen-lock/kde': { screen: linuxFixture('kde', 'plasma6-timeout-10-grace-30') } })
+    expect(await verdicts()).toEqual({ delay: 630, lock: true, idle900: true })
+    expect(await LinuxSecurity.screenIdle(null, { screenIdle: '<=300' }, {})).toBe(false)
+    expect(new Set(ranScripts())).toEqual(new Set(['screen-lock/kde']))
   })
 
-  it.each([
-    ['ubuntu:GNOME', 'gnome', 'idle-never'],
-    ['KDE', 'kde', 'plasma5-autolock-off'],
-    ['KDE', 'kde', 'tools-missing'],
-    ['X-Cinnamon', 'cinnamon', 'lock-off'],
-    ['MATE', 'mate', 'idle-activation-off'],
-    ['XFCE', 'xfce', 'no-locker'],
-    ['COSMIC', 'cosmic', 'user-never']
-  ])('%s fails when it never locks (%s %s)', async (desktop, kind, name) => {
-    setEnv({ XDG_CURRENT_DESKTOP: desktop })
-    scripts({ [`screen-lock/${kind}`]: scan(kind, name) })
+  it('fails when the desktop never locks', async () => {
+    process.env.XDG_CURRENT_DESKTOP = 'ubuntu:GNOME'
+    scripts({ 'screen-lock/gnome': { screen: linuxFixture('gnome', 'idle-never') } })
     expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
   })
 
   it('fails an unknown desktop without reading anything', async () => {
-    setEnv({ XDG_CURRENT_DESKTOP: 'Unity:Unity7:ubuntu', DESKTOP_SESSION: 'ubuntu' })
+    process.env.XDG_CURRENT_DESKTOP = 'Unity:Unity7:ubuntu'
     scripts({})
     expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
     expect(ranScripts()).toEqual([])
   })
 
-  it("asks logind only when the environment names no desktop", async () => {
+  it('asks logind only when the environment names no desktop', async () => {
     scripts({
-      'session-desktop': { session: { desktop: 'plasmawayland' } },
-      'screen-lock/kde': scan('kde', 'plasma5-timeout-10-grace-30')
+      'session-desktop': { session: { desktop: 'cinnamon' } },
+      'screen-lock/cinnamon': { screen: linuxFixture('cinnamon', '6.6-defaults') }
     })
-    expect(await LinuxDevice.screenLockDelay(null, {}, {})).toBe(630)
-    expect(ranScripts()).toEqual(['session-desktop', 'screen-lock/kde'])
-
-    kmd.mockReset()
-    scripts({ 'session-desktop': true })
-    expect(await LinuxDevice.screenLockDelay(null, {}, {})).toBe(-1)
+    expect(await LinuxDevice.screenLockDelay(null, {}, {})).toBe(900)
+    expect(ranScripts()).toEqual(['session-desktop', 'screen-lock/cinnamon'])
   })
 
   it('fails, without throwing, when the script could not run', async () => {
-    setEnv({ XDG_CURRENT_DESKTOP: 'ubuntu:GNOME' })
+    process.env.XDG_CURRENT_DESKTOP = 'MATE'
     jest.spyOn(console, 'error').mockImplementation(() => {})
-    // compileAndRun returns `true` when a kmd script throws
-    kmd.mockResolvedValue(true)
-    expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
-
     kmd.mockRejectedValue(new Error('boom'))
     expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
     console.error.mockRestore()

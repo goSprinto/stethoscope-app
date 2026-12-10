@@ -1,5 +1,0 @@
-Autolock=unset
-Timeout=unset
-Lock=unset
-LockGrace=unset
-RequirePassword=unset

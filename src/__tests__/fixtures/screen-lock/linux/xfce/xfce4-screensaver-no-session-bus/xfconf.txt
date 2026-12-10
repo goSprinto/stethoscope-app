@@ -1,2 +1,0 @@
-Failed to init libxfconf: Failed to execute child process ?dbus-launch? (No such file or directory).
-exit=1

@@ -1,5 +1,0 @@
-Autolock=
-Timeout=
-Lock=
-LockGrace=
-RequirePassword=
