@@ -1,0 +1,1 @@
+2026-12-04 15:22:37.780 sysadminctl[75821:4551468] screenLock is off

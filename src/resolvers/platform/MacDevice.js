@@ -1,5 +1,5 @@
 import kmd from "../../lib/kmd";
-import displaySleepMinutes from "../../lib/displaySleep";
+import { macScreenLock } from "../../lib/screenLock/mac";
 import macFriendlyName from "../../sources/macmodels";
 import applicationRunningFilter from "../../lib/applicationRunningFilter";
 
@@ -41,40 +41,16 @@ const MacDevice = {
     return [];
   },
 
+  // seconds until the screen locks, -1 when it never locks or nothing could
+  // be read. Never throws: an error here would fail the whole scan query.
   async screenLockDelay(root, args, context) {
-    const settings = await kmd("screen-lock", context);
-    // idleDelay is the time for the session to become
-    // idle and screensaver to come on.
-    // lockDelay is time since the screensaver comes on
-    // (or the display turns off) and screen is locked
-    // displaySleep is the display sleep timer in minutes (pmset), the
-    // longest across power sources so the result doesn't flip between AC
-    // and battery
-    const lockDelay = parseInt(settings.screen.lockDelay, 10);
-    const idleDelay = parseInt(settings.screen.idleDelay, 10);
-    const displaySleep = displaySleepMinutes(
-      settings.screen.displaySleepCustom,
-      settings.screen.displaySleep
-    );
-
-    // idleDelay = 0 -> Set to never in settings
-    // idleDelay = -1 -> We were not able to extract since
-    // likely it was never manually set by the user. Default
-    // is set to 1200 seconds which is high.
-    // displaySleep = 0 -> Never, -1 -> not available.
-
-    // lockDelay = -1: lock is disabled. 0: locks immediately on idle
-    if (lockDelay >= 0 && idleDelay > 0) {
-      return idleDelay + lockDelay;
+    try {
+      const settings = await kmd("screen-lock", context);
+      return macScreenLock(settings && settings.screen).lockSeconds;
+    } catch (e) {
+      console.error("macDevice:screenLockDelay", e);
+      return -1;
     }
-
-    // fallback: newer macOS versions (27+) often have no screensaver
-    // timer and lock on display sleep instead
-    if (lockDelay >= 0 && displaySleep > 0) {
-      return displaySleep * 60 + lockDelay;
-    }
-
-    return -1;
   },
 
   async antivirus(root, args, context) {

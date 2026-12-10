@@ -1,0 +1,11 @@
+Battery Power:
+ Sleep On Power Button 1
+ standby              1
+ displaysleep         2
+ sleep                1
+ lessbright           1
+AC Power:
+ Sleep On Power Button 1
+ standby              1
+ displaysleep         0
+ sleep                0
