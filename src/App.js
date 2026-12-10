@@ -17,6 +17,7 @@ import yaml from "js-yaml";
 import "./App.css";
 import ConnectToSprintoApp from "./components/ConnectToSprintoApp";
 import OfflineSprintoApp from "./components/OfflineSprintoApp";
+import { SETTINGS_KEYS } from "./lib/settingsKeys";
 import {
   noteAppVersion,
   checkConnectionAfterUpdate,
@@ -81,13 +82,14 @@ class App extends Component {
   };
 
   async componentDidMount() {
+    const currentAppVersion = pkg.version;
     // append app version to title
-    document.querySelector("title").textContent += ` (v${pkg.version})`;
+    document.querySelector("title").textContent += ` (v${currentAppVersion})`;
 
-    noteAppVersion(settings, pkg.version);
+    noteAppVersion(settings, currentAppVersion);
 
     const deviceLogLastReportedOnTS = await settings.get(
-      "deviceLogLastReportedOn"
+      SETTINGS_KEYS.DEVICE_LOG_LAST_REPORTED_ON
     );
 
     const deviceLogLastReportedOn = deviceLogLastReportedOnTS
@@ -95,7 +97,7 @@ class App extends Component {
       : null;
 
     // To sync policy once every day
-    const policyLastSyncedOnTs = await settings.get("policyLastSyncedOn");
+    const policyLastSyncedOnTs = await settings.get(SETTINGS_KEYS.POLICY_LAST_SYNCED_ON);
     const policyLastSyncedOn = policyLastSyncedOnTs
       ? new Date(policyLastSyncedOnTs)
       : null;
@@ -105,21 +107,21 @@ class App extends Component {
     const isDev = ipcRenderer.sendSync("get:env:isDev");
 
     this.setState({
-      recentHang: settings.get("recentHang", 0) > 1,
+      recentHang: settings.get(SETTINGS_KEYS.RECENT_HANG, 0) > 1,
       deviceLogLastReportedOn,
       policyLastSyncedOn,
-      isSprintoAppConnected: settings.get("isSprintoAppConnected", false),
-      firstName: settings.get("firstName", null),
+      isSprintoAppConnected: settings.get(SETTINGS_KEYS.IS_SPRINTO_APP_CONNECTED, false),
+      firstName: settings.get(SETTINGS_KEYS.FIRST_NAME, null),
     });
 
     // Set baseUrl if not set in connect Flow. A stored URL that isn't a
     // Sprinto regional host (saved by an older build, V8-2208) logs the device
     // out rather than sending its token to another host; the user connects
     // again from Sprinto
-    const baseUrl = settings.get("sprintoAPPBaseUrl");
+    const baseUrl = settings.get(SETTINGS_KEYS.SPRINTO_APP_BASE_URL);
     const baseUrlAction = storedBaseUrlAction(
       baseUrl,
-      settings.get("isSprintoAppConnected", false),
+      settings.get(SETTINGS_KEYS.IS_SPRINTO_APP_CONNECTED, false),
       { isDev }
     );
     if (baseUrlAction === "logout") {
@@ -128,7 +130,7 @@ class App extends Component {
     }
     if (baseUrlAction !== "keep") {
       settings.set(
-        "sprintoAPPBaseUrl",
+        SETTINGS_KEYS.SPRINTO_APP_BASE_URL,
         isDev ? "http://localhost:5000" : appConfig.apiBaseUrl
       );
     }
@@ -207,9 +209,9 @@ class App extends Component {
     // load url from connecting Webapp
 
     if (status === true) {
-      settings.set("sprintoAPPBaseUrl", data?.baseUrl);
-      settings.set("isSprintoAppConnected", true);
-      settings.set("firstName", data.firstName);
+      settings.set(SETTINGS_KEYS.SPRINTO_APP_BASE_URL, data?.baseUrl);
+      settings.set(SETTINGS_KEYS.IS_SPRINTO_APP_CONNECTED, true);
+      settings.set(SETTINGS_KEYS.FIRST_NAME, data.firstName);
       this.setState({
         isSprintoAppConnected: true,
         firstName: data.firstName,
@@ -221,8 +223,8 @@ class App extends Component {
 
   onDeviceDisconnected = () => {
     // rmeove token stored from safestorage & state
-    settings.set("isSprintoAppConnected", false);
-    settings.set("firstName", null);
+    settings.set(SETTINGS_KEYS.IS_SPRINTO_APP_CONNECTED, false);
+    settings.set(SETTINGS_KEYS.FIRST_NAME, null);
     ipcRenderer.sendSync("auth:logout");
     this.setState({
       isSprintoAppConnected: false,
@@ -232,7 +234,7 @@ class App extends Component {
 
   onDeviceLogRecorded = () => {
     const ts = new Date();
-    settings.set("deviceLogLastReportedOn", ts);
+    settings.set(SETTINGS_KEYS.DEVICE_LOG_LAST_REPORTED_ON, ts);
     this.setState({
       deviceLogLastReportedOn: ts,
     });
@@ -289,7 +291,7 @@ class App extends Component {
 
   isScanResultDiff = async (newResult) => {
     let result = false;
-    const oldResult = settings.get("scanResult", {});
+    const oldResult = settings.get(SETTINGS_KEYS.SCAN_RESULT, {});
 
     for (const [key, value] of Object.entries(newResult)) {
       if (value !== oldResult[key]) {
@@ -359,7 +361,7 @@ class App extends Component {
     });
 
     const isUpdatedScanResult = await this.isScanResultDiff(policy.validate);
-    const baseUrl = await settings.get("sprintoAPPBaseUrl"); // Report the device now
+    const baseUrl = await settings.get(SETTINGS_KEYS.SPRINTO_APP_BASE_URL); // Report the device now
     // report only if
     // 1. shouldReportDevice - is true & device connected
     // 2. Or. Last scan result is different than new one
@@ -376,7 +378,7 @@ class App extends Component {
       );
 
       // store current result in local storage
-      await settings.set("scanResult", policy.validate);
+      await settings.set(SETTINGS_KEYS.SCAN_RESULT, policy.validate);
 
       // update deviceLogLastReportedOn if api call success
       if (status === true) {
@@ -408,20 +410,20 @@ class App extends Component {
           let policy = null;
           let policyLastSyncedOn = this.state.policyLastSyncedOn;
           // Fetch the latest policy from the API directly
-          const baseUrl = settings.get("sprintoAPPBaseUrl");
-          const connected =
+          const baseUrl = settings.get(SETTINGS_KEYS.SPRINTO_APP_BASE_URL);
+          const isStillConnected =
             this.state.isSprintoAppConnected &&
             (await checkConnectionAfterUpdate(settings, () =>
               ipcRenderer.invoke("auth:verifyStoredToken", baseUrl)
             ));
-          if (connected !== this.state.isSprintoAppConnected) {
+          if (isStillConnected !== this.state.isSprintoAppConnected) {
             this.setState({ isSprintoAppConnected: false });
           }
-          if (connected) {
+          if (isStillConnected) {
             policy = await ipcRenderer.invoke("api:getPolicy", baseUrl);
             if (policy) {
               policyLastSyncedOn = new Date();
-              settings.set("policyLastSyncedOn", policyLastSyncedOn);
+              settings.set(SETTINGS_KEYS.POLICY_LAST_SYNCED_ON, policyLastSyncedOn);
             }
           }
 
@@ -478,7 +480,7 @@ class App extends Component {
    * Opens a link in the native default browser
    */
   handleOpenExternalForRegister = async (event) => {
-    let baseUrl = settings.get("sprintoAPPBaseUrl");
+    let baseUrl = settings.get(SETTINGS_KEYS.SPRINTO_APP_BASE_URL);
     const isDev = ipcRenderer.sendSync("get:env:isDev");
     if (isDev) {
       baseUrl = "http://localhost:5000";
@@ -500,7 +502,7 @@ class App extends Component {
    * Opens a link in the native default browser
    */
   handleOpenExternal = async (event) => {
-    const url = await settings.get("sprintoAPPBaseUrl");
+    const url = await settings.get(SETTINGS_KEYS.SPRINTO_APP_BASE_URL);
     const isDev = ipcRenderer.sendSync("get:env:isDev");
     const targetHref = event.target.getAttribute("href");
 
@@ -523,7 +525,7 @@ class App extends Component {
   };
 
   handleRestartFromLoader = (event) => {
-    settings.set("recentHang", settings.get("recentHang", 0) + 1);
+    settings.set(SETTINGS_KEYS.RECENT_HANG, settings.get(SETTINGS_KEYS.RECENT_HANG, 0) + 1);
     ipcRenderer.send("app:restart");
   };
 

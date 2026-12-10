@@ -1,4 +1,5 @@
 import Store from "electron-store";
+import { SETTINGS_KEYS } from "./lib/settingsKeys";
 import AutoLaunch from "auto-launch";
 import config from "./config.json";
 import os from "os";
@@ -18,11 +19,11 @@ export default class AutoLauncher {
   }
 
   shouldPromptToEnable() {
-    return config.autoLaunchPrompt && !settings.has("autoLaunch");
+    return config.autoLaunchPrompt && !settings.has(SETTINGS_KEYS.AUTO_LAUNCH);
   }
 
   isEnabled() {
-    return settings.get("autoLaunch") === "true";
+    return settings.get(SETTINGS_KEYS.AUTO_LAUNCH) === "true";
   }
 
   disable(app) {
@@ -42,7 +43,7 @@ export default class AutoLauncher {
         openAsHidden: false,
       });
     }
-    settings.set("autoLaunch", "false");
+    settings.set(SETTINGS_KEYS.AUTO_LAUNCH, "false");
   }
 
   enable(app) {
@@ -73,6 +74,6 @@ export default class AutoLauncher {
         openAsHidden: true,
       });
     }
-    settings.set("autoLaunch", "true");
+    settings.set(SETTINGS_KEYS.AUTO_LAUNCH, "true");
   }
 }

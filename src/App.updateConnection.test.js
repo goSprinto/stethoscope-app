@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
+import { SETTINGS_KEYS } from "./lib/settingsKeys";
 
 jest.mock("socket.io-client", () => () => ({ on: jest.fn(), emit: jest.fn() }));
 
@@ -40,7 +41,8 @@ window.require = (name) =>
     "@electron/remote": { getGlobal: () => ({ error: jest.fn(), info: jest.fn() }) },
   }[name]);
 
-const pkg = require("../package.json");
+const currentAppVersion = require("../package.json").version;
+const PREVIOUS_APP_VERSION = "an older version";
 const App = require("./App").default;
 
 // a scan that should be reported: no report sent yet
@@ -57,9 +59,9 @@ let root;
 
 async function startUpdatedApp(verifyResult) {
   Object.assign(stores.settings, {
-    drSprintoAppVersion: "an older version",
-    isSprintoAppConnected: true,
-    sprintoAPPBaseUrl: "https://app.sprinto.com",
+    [SETTINGS_KEYS.LAST_RUN_APP_VERSION]: PREVIOUS_APP_VERSION,
+    [SETTINGS_KEYS.IS_SPRINTO_APP_CONNECTED]: true,
+    [SETTINGS_KEYS.SPRINTO_APP_BASE_URL]: "https://app.sprinto.com",
   });
   ipcRenderer.invoke.mockImplementation(async (channel) => {
     if (channel === "auth:verifyStoredToken") return verifyResult;
@@ -99,8 +101,8 @@ describe("App after an update", () => {
   it("keeps a device with a valid token connected and reports the next scan", async () => {
     const app = await startUpdatedApp({ ok: true });
 
-    expect(stores.settings.drSprintoAppVersion).toBe(pkg.version);
-    expect(stores.settings.isSprintoAppConnected).toBe(true);
+    expect(stores.settings[SETTINGS_KEYS.LAST_RUN_APP_VERSION]).toBe(currentAppVersion);
+    expect(stores.settings[SETTINGS_KEYS.IS_SPRINTO_APP_CONNECTED]).toBe(true);
     expect(app.state.isSprintoAppConnected).toBe(true);
 
     await act(() => app.onScanComplete(scanPayload));
@@ -110,7 +112,7 @@ describe("App after an update", () => {
   it("stays connected and reports when Sprinto can't be reached", async () => {
     const app = await startUpdatedApp({ ok: false, reason: "unreachable" });
 
-    expect(stores.settings.isSprintoAppConnected).toBe(true);
+    expect(stores.settings[SETTINGS_KEYS.IS_SPRINTO_APP_CONNECTED]).toBe(true);
     await act(() => app.onScanComplete(scanPayload));
     expect(reported()).toBe(true);
   });
@@ -118,7 +120,7 @@ describe("App after an update", () => {
   it("disconnects and stops reporting when Sprinto rejects the token", async () => {
     const app = await startUpdatedApp({ ok: false, reason: "rejected", status: 401 });
 
-    expect(stores.settings.isSprintoAppConnected).toBe(false);
+    expect(stores.settings[SETTINGS_KEYS.IS_SPRINTO_APP_CONNECTED]).toBe(false);
     expect(app.state.isSprintoAppConnected).toBe(false);
     await act(() => app.onScanComplete(scanPayload));
     expect(reported()).toBe(false);

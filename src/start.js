@@ -43,6 +43,7 @@ import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
 import verifyConnection from "./lib/verifyConnection";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
+import { SETTINGS_KEYS } from "./lib/settingsKeys";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
   isAppPageUrl,
@@ -89,7 +90,7 @@ const env = process.env.STETHOSCOPE_ENV || "production";
 const findIcon = iconFinder(env);
 const IS_DEV = env === "development";
 const IS_TEST = !!process.argv.find((arg) => arg.includes("testMode"));
-const disableAutomaticScanning = settings.get("disableAutomaticScanning");
+const disableAutomaticScanning = settings.get(SETTINGS_KEYS.DISABLE_AUTOMATIC_SCANNING);
 
 let mainWindow;
 let tray;
@@ -221,9 +222,9 @@ const focusOrCreateWindow = (mainWindow) => {
 
 async function createWindow(show = true) {
   // used to show initial launch messages to user
-  if (!settings.has("userHasLaunchedApp")) {
+  if (!settings.has(SETTINGS_KEYS.USER_HAS_LAUNCHED_APP)) {
     isFirstLaunch = true;
-    settings.set("userHasLaunchedApp", true);
+    settings.set(SETTINGS_KEYS.USER_HAS_LAUNCHED_APP, true);
   }
   windowPrefs.show = show;
   // wait for process to load before hiding in dock, prevents the app
@@ -731,12 +732,12 @@ ipcMain.on("auth:logout", (event) => {
 // checks the saved token with Sprinto after an app update; never rejects.
 // A token that can't be read counts as unreachable, so the check is retried
 // rather than signing the device out
-ipcMain.handle("auth:verifyStoredToken", async (event, baseUrl) => {
-  const apiBaseUrl = checkedBaseUrl(baseUrl, "auth:verifyStoredToken");
+ipcMain.handle("auth:verifyStoredToken", async (event, savedBaseUrl) => {
+  const apiBaseUrl = checkedBaseUrl(savedBaseUrl, "auth:verifyStoredToken");
   if (!apiBaseUrl) return { ok: false, reason: "unreachable" };
-  let token;
+  let storedToken;
   try {
-    token = AuthService.getAccessToken();
+    storedToken = AuthService.getAccessToken();
   } catch (err) {
     log.error("auth:verifyStoredToken - could not read the saved token", err);
     return { ok: false, reason: "unreachable" };
@@ -744,7 +745,7 @@ ipcMain.handle("auth:verifyStoredToken", async (event, baseUrl) => {
   return verifyConnection(
     (url, accessToken) => ApiService.getPolicy(url, accessToken),
     apiBaseUrl,
-    token
+    storedToken
   );
 });
 
