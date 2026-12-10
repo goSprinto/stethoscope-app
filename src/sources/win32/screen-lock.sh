@@ -30,8 +30,9 @@ tryExec powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE
 save lock.standbyIdle
 remove buffer
 
-# "Require sign-in when the PC wakes up"
-tryExec powercfg /query SCHEME_CURRENT SUB_NONE CONSOLELOCK
+# "Require sign-in when the PC wakes up". A hidden setting: /query leaves it
+# out, /qh includes hidden settings.
+tryExec powercfg /qh SCHEME_CURRENT SUB_NONE CONSOLELOCK
 save lock.consoleLock
 remove buffer
 

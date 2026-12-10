@@ -1,10 +1,10 @@
 import fs from "fs";
 import path from "path";
 import {
-  hasModernStandby,
   parsePowerPolicy,
   parsePowercfgQuery,
   parseRegQuery,
+  parseSleepStates,
   powerLockSeconds,
   regValues,
   screenSaverSeconds,
@@ -82,11 +82,19 @@ describe("parsePowerPolicy", () => {
   });
 });
 
-describe("hasModernStandby", () => {
+describe("parseSleepStates", () => {
   it("looks only at the available sleep states", () => {
-    expect(hasModernStandby(fixture("powercfg-a-modern-standby.txt"))).toBe(true);
-    expect(hasModernStandby(fixture("powercfg-a-s3.txt"))).toBe(false);
-    expect(hasModernStandby("")).toBe(false);
+    expect(parseSleepStates(fixture("powercfg-a-modern-standby.txt"))).toEqual({ canSleep: true, modernStandby: true });
+    expect(parseSleepStates(fixture("powercfg-a-s3.txt"))).toEqual({ canSleep: true, modernStandby: false });
+  });
+
+  it("finds no sleep state when only the unavailable list is printed", () => {
+    // from a Windows VM: the list names "Standby (S0 Low Power Idle)" as unavailable
+    expect(parseSleepStates(fixture("powercfg-a-none.txt"))).toEqual({ canSleep: false, modernStandby: false });
+  });
+
+  it("finds no sleep state when nothing was read", () => {
+    expect(parseSleepStates("")).toEqual({ canSleep: false, modernStandby: false });
   });
 });
 
@@ -126,25 +134,30 @@ describe("powerLockSeconds", () => {
   const noPolicy = parsePowerPolicy("");
 
   it("counts sleep on a desktop only on AC", () => {
-    expect(powerLockSeconds({ powercfg: powercfg(), policy: noPolicy, hasBattery: false, modernStandby: false })).toBe(1800);
+    expect(powerLockSeconds({ powercfg: powercfg(), policy: noPolicy, hasBattery: false, canSleep: true, modernStandby: false })).toBe(1800);
   });
 
   it("takes the shortest source on a laptop", () => {
-    expect(powerLockSeconds({ powercfg: powercfg(), policy: noPolicy, hasBattery: true, modernStandby: false })).toBe(900);
+    expect(powerLockSeconds({ powercfg: powercfg(), policy: noPolicy, hasBattery: true, canSleep: true, modernStandby: false })).toBe(900);
   });
 
   it("counts display-off only with Modern Standby", () => {
-    expect(powerLockSeconds({ powercfg: powercfg(), policy: noPolicy, hasBattery: true, modernStandby: true })).toBe(300);
+    expect(powerLockSeconds({ powercfg: powercfg(), policy: noPolicy, hasBattery: true, canSleep: true, modernStandby: true })).toBe(300);
   });
 
   it("does not lock when sign-in on wake is off", () => {
     const off = powercfg({ consoleLock: parsePowercfgQuery(fixture("powercfg-consolelock-off.txt")) });
-    expect(powerLockSeconds({ powercfg: off, policy: noPolicy, hasBattery: true, modernStandby: true })).toBe(-1);
+    expect(powerLockSeconds({ powercfg: off, policy: noPolicy, hasBattery: true, canSleep: true, modernStandby: true })).toBe(-1);
   });
 
   it("does not lock when sign-in on wake could not be read", () => {
     const unread = powercfg({ consoleLock: parsePowercfgQuery("") });
-    expect(powerLockSeconds({ powercfg: unread, policy: noPolicy, hasBattery: true, modernStandby: true })).toBe(-1);
+    expect(powerLockSeconds({ powercfg: unread, policy: noPolicy, hasBattery: true, canSleep: true, modernStandby: true })).toBe(-1);
+  });
+
+  it("does not lock a PC that can't sleep, whatever the timers say", () => {
+    const policy = parsePowerPolicy(fixture("reg-power-policy.txt"));
+    expect(powerLockSeconds({ powercfg: powercfg(), policy, hasBattery: true, canSleep: false, modernStandby: false })).toBe(-1);
   });
 
   it("lets Group Policy win over the power plan", () => {
@@ -153,7 +166,7 @@ describe("powerLockSeconds", () => {
       consoleLock: parsePowercfgQuery(fixture("powercfg-consolelock-off.txt")),
     });
     const policy = parsePowerPolicy(fixture("reg-power-policy.txt"));
-    expect(powerLockSeconds({ powercfg: never, policy, hasBattery: false, modernStandby: false })).toBe(1200);
+    expect(powerLockSeconds({ powercfg: never, policy, hasBattery: false, canSleep: true, modernStandby: false })).toBe(1200);
   });
 });
 
@@ -188,6 +201,28 @@ describe("windowsScreenLock", () => {
   it("reads the screen saver policy", () => {
     const result = windowsScreenLock(screenSaverOff, collected({ desktopPolicy: fixture("reg-desktop-policy-600.txt") }));
     expect(result.lockSeconds).toBe(600);
+  });
+
+  it("reads sign-in on wake from /qh, which shows the hidden setting", () => {
+    // from a Windows VM: /query prints only the scheme for CONSOLELOCK
+    expect(parsePowercfgQuery(fixture("powercfg-consolelock-query-hidden.txt"))).toEqual({ ac: null, dc: null });
+    const result = windowsScreenLock(
+      screenSaverOff,
+      collected({
+        standbyIdle: fixture("powercfg-standbyidle-1800-900.txt"),
+        consoleLock: fixture("powercfg-consolelock-qh.txt"),
+      })
+    );
+    expect(result.lockSeconds).toBe(1800);
+  });
+
+  it("does not pass a Group Policy sleep timer on a PC that can't sleep", () => {
+    const result = windowsScreenLock(
+      screenSaverOff,
+      collected({ powerPolicy: fixture("reg-power-policy.txt"), sleepStates: fixture("powercfg-a-none.txt") })
+    );
+    expect(result.powerSeconds).toBe(-1);
+    expect(result.lockSeconds).toBe(-1);
   });
 
   it("does not lock an S3 desktop on display-off alone", () => {

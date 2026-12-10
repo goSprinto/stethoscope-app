@@ -92,13 +92,13 @@ Run 'agent:lock.desktopPolicy' 'screen saver Group Policy' 'reg' @('query', 'HKC
 Run 'agent:lock.powerPolicy' 'power Group Policy' 'reg' @('query', 'HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings', '/s')
 Run 'agent:lock.videoIdle' '' 'powercfg' @('/query', 'SCHEME_CURRENT', 'SUB_VIDEO', 'VIDEOIDLE')
 Run 'agent:lock.standbyIdle' '' 'powercfg' @('/query', 'SCHEME_CURRENT', 'SUB_SLEEP', 'STANDBYIDLE')
-Run 'agent:lock.consoleLock' 'compare with extra.consoleLockHidden: /query may leave hidden settings out' 'powercfg' @('/query', 'SCHEME_CURRENT', 'SUB_NONE', 'CONSOLELOCK')
+Run 'agent:lock.consoleLock' '' 'powercfg' @('/qh', 'SCHEME_CURRENT', 'SUB_NONE', 'CONSOLELOCK')
 Run 'agent:lock.sleepStates' '' 'powercfg' @('/a')
 Run 'agent:lock.battery' 'laptop detection' 'reg' @('query', 'HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\PNP0C0A')
 
 # --- extra reads to check the logic ----------------------------------------
 
-Run 'extra.consoleLockHidden' 'same setting, hidden ones included' 'powercfg' @('/qh', 'SCHEME_CURRENT', 'SUB_NONE', 'CONSOLELOCK')
+Run 'extra.consoleLockQuery' 'same setting without /qh: empty where it is hidden' 'powercfg' @('/query', 'SCHEME_CURRENT', 'SUB_NONE', 'CONSOLELOCK')
 Run 'extra.hibernateIdle' '' 'powercfg' @('/query', 'SCHEME_CURRENT', 'SUB_SLEEP', 'HIBERNATEIDLE')
 Run 'extra.activeScheme' '' 'powercfg' @('/getactivescheme')
 

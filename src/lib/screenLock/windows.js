@@ -70,13 +70,23 @@ export function parsePowerPolicy(output) {
   return policy;
 }
 
-// `powercfg /a`: the first block lists the sleep states the PC has, later
-// blocks the ones it doesn't. With Modern Standby (S0) the PC goes to sleep
-// when the display turns off, so the display timer locks it too; on S3
-// machines turning the display off only blanks it.
-export function hasModernStandby(output) {
-  const blocks = String(output || "").split(/\r?\n(?=\S)/);
-  return blocks.length > 0 && /\bS0\b/.test(blocks[0]);
+// `powercfg /a` lists the sleep states the PC has, then the ones it doesn't,
+// each of those followed by deeper-indented reasons. A PC with no sleep state
+// (VMs, VDI, sleep disabled in firmware) prints only the second list, so the
+// first block is the available list only when all its lines share one
+// indent: the labels are localized, the layout isn't. With Modern Standby
+// (S0) the PC sleeps when the display turns off, so the display timer locks
+// it too; on S3 machines turning the display off only blanks it.
+const indentWidth = (line) => /^\s*/.exec(line.replace(/\t/g, "        "))[0].length;
+
+export function parseSleepStates(output) {
+  const [first = ""] = String(output || "").split(/\r?\n(?=\S)/);
+  const entries = first.split(/\r?\n/).slice(1).filter((line) => line.trim());
+  const available = new Set(entries.map(indentWidth)).size === 1 ? entries.join("\n") : "";
+  return {
+    canSleep: /\bS[0-3]\b/.test(available),
+    modernStandby: /\bS0\b/.test(available),
+  };
 }
 
 const isOn = (value) => /^(1|true)$/i.test(String(value));
@@ -98,8 +108,11 @@ export function screenSaverSeconds(user, policy) {
 
 // sleep (and display-off with Modern Standby) locks only when "require
 // sign-in on wake" is on for that power source. A laptop is judged by its
-// shortest timer, as on macOS; a desktop only by AC.
-export function powerLockSeconds({ powercfg, policy, hasBattery, modernStandby }) {
+// shortest timer, as on macOS; a desktop only by AC. A sleep timer means
+// nothing on a PC that can't sleep, and an unread `powercfg /a` counts as
+// such, so it never passes on what couldn't be read.
+export function powerLockSeconds({ powercfg, policy, hasBattery, canSleep, modernStandby }) {
+  if (!canSleep) return NOT_LOCKED;
   const sources = hasBattery ? ["ac", "dc"] : ["ac"];
   const value = (name, source) =>
     firstDefined(policy[name][source], powercfg[name][source]);
@@ -131,7 +144,7 @@ export function windowsScreenLock(screensaver, collected) {
     },
     policy: parsePowerPolicy(lock.powerPolicy),
     hasBattery: Boolean(String(lock.battery || "").trim()),
-    modernStandby: hasModernStandby(lock.sleepStates),
+    ...parseSleepStates(lock.sleepStates),
   });
 
   return {
