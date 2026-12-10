@@ -40,6 +40,13 @@ tryExec powercfg /a
 save lock.sleepStates
 remove buffer
 
+# the whole key, which always exists, so that a missing DelayLockInterval
+# ("If you've been away, when should Windows require you to sign in again?")
+# can be told apart from a read that failed
+tryExec reg query 'HKCU\\Control Panel\\Desktop'
+save lock.userDesktop
+remove buffer
+
 # ACPI control-method battery: present on laptops only
 tryExec reg query 'HKLM\\SYSTEM\\CurrentControlSet\\Enum\\ACPI\\PNP0C0A'
 save lock.battery

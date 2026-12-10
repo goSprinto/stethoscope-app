@@ -108,24 +108,39 @@ export function screenSaverSeconds(user, policy) {
 
 // sleep (and display-off with Modern Standby) locks only when "require
 // sign-in on wake" is on for that power source. A laptop is judged by its
-// shortest timer, as on macOS; a desktop only by AC. A sleep timer means
-// nothing on a PC that can't sleep, and an unread `powercfg /a` counts as
-// such, so it never passes on what couldn't be read.
-export function powerLockSeconds({ powercfg, policy, hasBattery, canSleep, modernStandby }) {
+// weakest source, as on macOS: "never" on battery or AC means never,
+// otherwise the longest timer, so a laptop that never sleeps on AC doesn't
+// pass at the desk. A desktop only by AC. A sleep timer means nothing on a PC
+// that can't sleep, and an unread `powercfg /a` counts as such, so it never
+// passes on what couldn't be read. With Modern Standby, Windows asks for
+// sign-in only after the "If you've been away" delay (DelayLockInterval,
+// seconds); null when the user's Desktop key couldn't be read.
+export function powerLockSeconds({ powercfg, policy, hasBattery, canSleep, modernStandby, signInDelay }) {
   if (!canSleep) return NOT_LOCKED;
+  if (modernStandby && !(typeof signInDelay === "number" && signInDelay >= 0)) return NOT_LOCKED;
   const sources = hasBattery ? ["ac", "dc"] : ["ac"];
   const value = (name, source) =>
     firstDefined(policy[name][source], powercfg[name][source]);
 
-  return shortestTimer(
-    sources.map((source) => {
-      if (value("consoleLock", source) !== 1) return NOT_LOCKED;
-      return shortestTimer([
-        value("standbyIdle", source),
-        modernStandby ? value("videoIdle", source) : null,
-      ]);
-    })
-  );
+  const timers = sources.map((source) => {
+    if (value("consoleLock", source) !== 1) return NOT_LOCKED;
+    const timer = shortestTimer([
+      value("standbyIdle", source),
+      modernStandby ? value("videoIdle", source) : null,
+    ]);
+    return modernStandby && timer > 0 ? timer + signInDelay : timer;
+  });
+  return timers.every((timer) => timer > 0) ? Math.max(...timers) : NOT_LOCKED;
+}
+
+// The "If you've been away" delay from `reg query "HKCU\Control Panel\Desktop"`.
+// That key always exists, so empty output means it couldn't be read (null);
+// without the value Windows asks for sign-in straight away (0).
+export function signInDelaySeconds(output) {
+  const values = regValues(output);
+  if (!Object.keys(values).length) return null;
+  const delay = toNumber(values.delaylockinterval);
+  return delay === null ? 0 : delay;
 }
 
 // Lock time in seconds from every mechanism: the machine inactivity limit
@@ -144,6 +159,7 @@ export function windowsScreenLock(screensaver, collected) {
     },
     policy: parsePowerPolicy(lock.powerPolicy),
     hasBattery: Boolean(String(lock.battery || "").trim()),
+    signInDelay: signInDelaySeconds(lock.userDesktop),
     ...parseSleepStates(lock.sleepStates),
   });
 

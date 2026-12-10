@@ -5,8 +5,8 @@ The following sleep states are available on this system:
 
 The following sleep states are not available on this system:
     Standby (S1)
-        The system firmware does not support this standby state.
-        This standby state is disabled when S0 low power idle is supported.
+	The system firmware does not support this standby state.
+	This standby state is disabled when S0 low power idle is supported.
 
     Standby (S2)
-        The system firmware does not support this standby state.
+	The system firmware does not support this standby state.

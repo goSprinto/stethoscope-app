@@ -24,7 +24,7 @@ save screenlockDelay
 # blank when the user picked "(None)": no screen saver runs then, even with
 # ScreenSaverActive and ScreenSaverSecure still True
 load output
-extract ScreenSaverExecutable\s+:[ \t]*(.+)
+extract ScreenSaverExecutable\s+:[ \t]*(\S.*)
 save screensaverExecutable
 
 remove output

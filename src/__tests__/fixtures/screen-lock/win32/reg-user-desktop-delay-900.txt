@@ -1,0 +1,6 @@
+HKEY_CURRENT_USER\Control Panel\Desktop
+    ActiveWndTrackTimeout    REG_DWORD    0x0
+    DelayLockInterval    REG_DWORD    0x384
+    ScreenSaveActive    REG_SZ    1
+    WallPaper    REG_SZ    C:\Users\someone\Pictures\bg.jpg
+

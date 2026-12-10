@@ -7,6 +7,7 @@ import {
   powerLockSeconds,
   regValues,
   screenSaverSeconds,
+  signInDelaySeconds,
   windowsScreenLock,
 } from "./windows";
 
@@ -47,6 +48,7 @@ describe("parsers", () => {
   it("reads the powercfg AC and DC indexes, never the range", () => {
     const query = fixture("powercfg-videoidle-600-300.txt");
     expect(parsePowercfgQuery(query)).toEqual({ ac: 600, dc: 300 });
+    expect(parsePowercfgQuery(fixture("powercfg-videoidle-600-300.de.txt"))).toEqual({ ac: 600, dc: 300 });
     const noCurrent = query.split(/\r?\n/).filter((line) => !/Current/.test(line)).join("\r\n");
     expect(parsePowercfgQuery(noCurrent)).toEqual({ ac: null, dc: null });
     // cut off inside the range block: "Maximum 0xffffffff, increment 0x1" isn't a timer
@@ -60,6 +62,13 @@ describe("parsers", () => {
     // from a Windows VM: only the unavailable list, which names S0 too
     expect(parseSleepStates(fixture("powercfg-a-none.txt"))).toEqual({ canSleep: false, modernStandby: false });
     expect(parseSleepStates("")).toEqual({ canSleep: false, modernStandby: false });
+  });
+
+  it("reads the sign-in delay: 0 when it isn't set, null when the key couldn't be read", () => {
+    const desktop = fixture("reg-user-desktop-delay-900.txt");
+    expect(signInDelaySeconds(desktop)).toBe(900);
+    expect(signInDelaySeconds(desktop.replace(/^.*DelayLockInterval.*$/m, ""))).toBe(0);
+    expect(signInDelaySeconds("")).toBeNull();
   });
 });
 
@@ -85,12 +94,28 @@ describe("powerLockSeconds", () => {
     consoleLock,
   });
   const lock = (options) =>
-    powerLockSeconds({ powercfg: plan(), policy: noPolicy, hasBattery: false, canSleep: true, modernStandby: false, ...options });
+    powerLockSeconds({
+      powercfg: plan(),
+      policy: noPolicy,
+      hasBattery: false,
+      canSleep: true,
+      modernStandby: false,
+      signInDelay: 0,
+      ...options,
+    });
 
-  it("uses AC on a desktop, the shortest source on a laptop, display-off only with Modern Standby", () => {
+  it("uses AC on a desktop, the weakest source on a laptop, display-off only with Modern Standby", () => {
     expect(lock({})).toBe(1800);
-    expect(lock({ hasBattery: true })).toBe(900);
-    expect(lock({ hasBattery: true, modernStandby: true })).toBe(300);
+    expect(lock({ hasBattery: true })).toBe(1800);
+    expect(lock({ hasBattery: true, modernStandby: true })).toBe(600);
+    // never sleeps on AC: never locks at the desk
+    expect(lock({ hasBattery: true, powercfg: { ...plan(), standbyIdle: { ac: 0, dc: 900 } } })).toBe(-1);
+  });
+
+  it("adds the sign-in delay with Modern Standby, and doesn't pass when it couldn't be read", () => {
+    expect(lock({ modernStandby: true, signInDelay: 900 })).toBe(1500);
+    expect(lock({ modernStandby: true, signInDelay: null })).toBe(-1);
+    expect(lock({ signInDelay: null })).toBe(1800);
   });
 
   it("does not lock without sign-in on wake, or on a PC that can't sleep", () => {
@@ -102,6 +127,7 @@ describe("powerLockSeconds", () => {
   it("lets Group Policy win over the power plan", () => {
     const never = { ...plan({ ac: 0, dc: 0 }), standbyIdle: { ac: 0, dc: 0 } };
     expect(lock({ powercfg: never, policy: parsePowerPolicy(fixture("reg-power-policy.txt")) })).toBe(1200);
+    expect(lock({ policy: { ...noPolicy, consoleLock: { ac: 0, dc: 0 } } })).toBe(-1);
   });
 });
 
@@ -127,9 +153,10 @@ describe("windowsScreenLock", () => {
         inactivity: fixture("reg-inactivity-900.txt"),
         battery: "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Enum\\ACPI\\PNP0C0A\\1\r\n",
         sleepStates: fixture("powercfg-a-modern-standby.txt"),
+        userDesktop: "HKEY_CURRENT_USER\\Control Panel\\Desktop\r\n    ScreenSaveActive    REG_SZ    1\r\n",
       })
     );
-    expect(result.lockSeconds).toBe(300);
+    expect(result.lockSeconds).toBe(600);
   });
 
   it("does not pass a Group Policy sleep timer on a PC that can't sleep", () => {
