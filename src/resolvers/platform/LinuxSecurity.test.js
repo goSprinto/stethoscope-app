@@ -159,10 +159,15 @@ describe('Linux screen lock resolvers', () => {
     expect(new Set(ranScripts())).toEqual(new Set(['screen-lock/kde']))
   })
 
-  it('fails when the desktop never locks', async () => {
+  it('fails when the desktop never locks, or its script fails', async () => {
     process.env.XDG_CURRENT_DESKTOP = 'ubuntu:GNOME'
     scripts({ 'screen-lock/gnome': { screen: linuxFixture('gnome', 'idle-never') } })
     expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
+
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    kmd.mockRejectedValue(new Error('boom'))
+    expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
+    console.error.mockRestore()
   })
 
   it('fails an unknown desktop without reading anything', async () => {
@@ -179,13 +184,5 @@ describe('Linux screen lock resolvers', () => {
     })
     expect(await LinuxDevice.screenLockDelay(null, {}, {})).toBe(900)
     expect(ranScripts()).toEqual(['session-desktop', 'screen-lock/cinnamon'])
-  })
-
-  it('fails, without throwing, when the script could not run', async () => {
-    process.env.XDG_CURRENT_DESKTOP = 'MATE'
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    kmd.mockRejectedValue(new Error('boom'))
-    expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
-    console.error.mockRestore()
   })
 })

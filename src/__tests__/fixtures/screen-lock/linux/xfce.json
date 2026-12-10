@@ -1,11 +1,7 @@
 {
   "xfce4-screensaver-defaults": {
     "lightLocker": [
-      "apps.light-locker idle-hint false",
-      "apps.light-locker late-locking false",
-      "apps.light-locker lock-after-screensaver uint32 5",
-      "apps.light-locker lock-on-lid false",
-      "apps.light-locker lock-on-suspend true"
+      "apps.light-locker lock-after-screensaver uint32 5"
     ],
     "lockers": [
       "3011 /usr/local/bin/xfce4-screensaver 600"

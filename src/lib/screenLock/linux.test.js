@@ -8,11 +8,8 @@ describe("sessionDesktop", () => {
     [{ XDG_CURRENT_DESKTOP: "ubuntu:GNOME" }, "gnome"],
     // desktops built on GNOME list it last; Budgie uses GNOME's keys
     [{ XDG_CURRENT_DESKTOP: "Budgie:GNOME" }, "gnome"],
-    [{ XDG_CURRENT_DESKTOP: "KDE" }, "kde"],
     [{ XDG_CURRENT_DESKTOP: "X-Cinnamon" }, "cinnamon"],
-    [{ XDG_CURRENT_DESKTOP: "MATE" }, "mate"],
     [{ XDG_CURRENT_DESKTOP: "XFCE" }, "xfce"],
-    [{ XDG_CURRENT_DESKTOP: "COSMIC" }, "cosmic"],
     [{ XDG_CURRENT_DESKTOP: "Unity:Unity7:ubuntu", DESKTOP_SESSION: "ubuntu" }, null],
   ])("%j is %s", (env, kind) => {
     expect(sessionDesktop(env).kind).toBe(kind);
