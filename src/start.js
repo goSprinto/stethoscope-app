@@ -15,7 +15,6 @@
  *    - 'download:completed' - update has finished downloading
  */
 import path from "path";
-import _ from "lodash";
 import {
   app,
   BrowserWindow,
@@ -118,16 +117,18 @@ const IS_DEV = env === "development";
 const IS_TEST = !!process.argv.find((arg) => arg.includes("testMode"));
 const disableAutomaticScanning = settings.get("disableAutomaticScanning");
 // ensure minimum delay is 5 minutes
-const AUTOSCAN_INTERVAL_SECONDS = _.max([
+const AUTOSCAN_INTERVAL_SECONDS = Math.max(
   MINIMUM_AUTOSCAN_INTERVAL_SECONDS,
-  config.rescanIntervalSeconds || MINIMUM_AUTOSCAN_INTERVAL_SECONDS,
-]);
+  config.rescanIntervalSeconds || MINIMUM_AUTOSCAN_INTERVAL_SECONDS
+);
 
 let mainWindow;
 let tray;
 const appStartTime = Date.now();
 let server;
-// Only a development run may name its own sensor build, release folder or release key; a packaged app ignores them.
+// The sensor is downloaded into the user's own folder when Sprinto asks for it, and checked before every start.
+// Only a development run may name a sensor build, a release folder or a release key of its own: a packaged app
+// ignores them whatever its environment says.
 const IS_SENSOR_DEV_RUN = IS_DEV && !app.isPackaged;
 const aiSensorFolder = () => path.join(app.getPath("userData"), "ai-sensor");
 const findAiSensor = async () => {
@@ -151,7 +152,8 @@ const aiSensor = keepSensor({
   findSensor: findAiSensor,
   log,
   trustAnyCaller: IS_SENSOR_DEV_RUN,
-  // A new sensor has no policies yet, and a device that has just connected sends its app list now, not hours later.
+  // A sensor starts with no policies, so it gets them as soon as it listens instead of at the next sync, and a device
+  // that has just connected sends its first app list now instead of at the next scan, hours later.
   onStart: () =>
     setTimeout(async () => {
       await syncSensorPoliciesNow();
@@ -165,7 +167,7 @@ const aiSensorSwitch = aiSensorControl({
   isConnected: () => settings.get("isSprintoAppConnected") === true,
   wantedVersion: wantedAiSensorVersion,
   switchOff: () => {
-    cortexAnswers.clear();
+    cortexAnswers = {};
     switchAiSensorOff();
   },
   removeHeldSensors: () => removeInstalledSensors(aiSensorFolder()),
@@ -177,7 +179,7 @@ const SENSOR_POLICY_SYNC_MILLISECONDS = 5 * 60 * 1000;
 // Long enough for a sensor that has just started to listen on its socket.
 const SENSOR_START_MILLISECONDS = 5 * 1000;
 // What Sprinto last answered, each part kept apart so a failed fetch of one leaves the other in force.
-const cortexAnswers = new Map();
+let cortexAnswers = {};
 let updater;
 // a drsprinto:// link that arrived before the app was ready (on Windows, the
 // one the app was launched with); handled once the window exists
@@ -865,7 +867,8 @@ ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
 const refreshSensorPolicies = async (apiBaseUrl, token) => {
   const refresh = async (name, read) => {
     try {
-      cortexAnswers.set(name, await read());
+      const answer = await read();
+      cortexAnswers = { ...cortexAnswers, [name]: answer };
     } catch (err) {
       log.warn("aiSensor: policy not refreshed", { name, err: err?.message || String(err) });
       if (isRefusedToken(err)) {
@@ -882,11 +885,12 @@ const refreshSensorPolicies = async (apiBaseUrl, token) => {
       return cortexSettings.settingsToken ? cortexSettings : undefined;
     }),
   ]);
-  return cortexPolicies(Object.fromEntries(cortexAnswers));
+  return cortexPolicies(cortexAnswers);
 };
 
 // Between scans: fresh policies reach the sensor, and what they did (apps stopped, prompts sent) reaches Sprinto.
 async function syncSensorPoliciesNow() {
+  let sync = null;
   try {
     keepAiSensorIfWanted();
     if (!aiSensor.isRunning()) {
@@ -905,18 +909,19 @@ async function syncSensorPoliciesNow() {
     const sensorSettings = isAppDiscoveryOn()
       ? scanningSettings(AUTOSCAN_INTERVAL_SECONDS, policies)
       : idleSettings(policies);
-    const sync = await syncSensorPolicies(sensorSocketPath(app.getPath("appData")), log, sensorSettings);
-    try {
-      await uploadCortexEvents(sync, (events) => ApiService.reportCortexEvents(apiBaseUrl, token, events), log);
-    } finally {
-      sync.close();
-    }
+    sync = await syncSensorPolicies(sensorSocketPath(app.getPath("appData")), log, sensorSettings);
+    await uploadCortexEvents(sync, (events) => ApiService.reportCortexEvents(apiBaseUrl, token, events), log);
   } catch (err) {
     log.warn("aiSensor: policy sync failed", { err: err?.message || String(err) });
+  } finally {
+    if (sync) {
+      sync.close();
+    }
   }
 }
 
 async function reportAiDiscoveryNow(baseUrl) {
+  let findings = null;
   try {
     const token = AuthService.getAccessToken();
     const apiBaseUrl = checkedBaseUrl(baseUrl, "aiSensor");
@@ -927,20 +932,20 @@ async function reportAiDiscoveryNow(baseUrl) {
     if (!aiSensor.isRunning()) {
       return;
     }
-    const findings = await collectFromSensor(sensorSocketPath(app.getPath("appData")), log, AUTOSCAN_INTERVAL_SECONDS, policies);
-    try {
-      if (findings.applications.length) {
-        await ApiService.reportDiscoveredVendors(apiBaseUrl, token, findings.applications);
-      }
-      if (findings.report) {
-        await ApiService.reportAiInventory(apiBaseUrl, token, findings.report);
-      }
-      await findings.confirm();
-    } finally {
-      findings.close();
+    findings = await collectFromSensor(sensorSocketPath(app.getPath("appData")), log, AUTOSCAN_INTERVAL_SECONDS, policies);
+    if (findings.applications.length) {
+      await ApiService.reportDiscoveredVendors(apiBaseUrl, token, findings.applications);
     }
+    if (findings.report) {
+      await ApiService.reportAiInventory(apiBaseUrl, token, findings.report);
+    }
+    await findings.confirm();
   } catch (err) {
     log.error("aiSensor: app report failed", { err: err?.message || String(err) });
+  } finally {
+    if (findings) {
+      findings.close();
+    }
   }
 }
 

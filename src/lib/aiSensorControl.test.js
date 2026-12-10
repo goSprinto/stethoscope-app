@@ -27,10 +27,10 @@ describe('aiSensorControl', () => {
 
   // Fails when: logout leaves the sensor running, or its download on the device.
   it('stops the sensor and deletes its copy when turned off', () => {
-    const wanted = { version: '0.1.0' }
+    let version = '0.1.0'
     const { aiSensor, switchOff, removeHeldSensors, control } = device({
-      wantedVersion: () => wanted.version,
-      switchOff: jest.fn(() => { wanted.version = null })
+      wantedVersion: () => version,
+      switchOff: jest.fn(() => { version = null })
     })
     control.keepIfWanted()
 
@@ -62,12 +62,12 @@ describe('aiSensorControl', () => {
   })
 
   it('stops the running release before keeping another', () => {
-    const wanted = { version: '0.1.0' }
-    const { aiSensor, control } = device({ wantedVersion: () => wanted.version })
+    let version = '0.1.0'
+    const { aiSensor, control } = device({ wantedVersion: () => version })
     control.keepIfWanted()
     aiSensor.stop.mockClear()
 
-    wanted.version = '0.2.0'
+    version = '0.2.0'
     control.keepIfWanted()
     control.keepIfWanted()
 

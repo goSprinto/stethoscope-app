@@ -1,11 +1,12 @@
-/** @jest-environment node */
+/**
+ * @jest-environment node
+ */
 import fs from 'fs'
 import net from 'net'
 import os from 'os'
 import path from 'path'
 import readline from 'readline'
 import { EventEmitter } from 'events'
-import _ from 'lodash'
 import {
   collectFromSensor,
   cortexPolicies,
@@ -21,30 +22,31 @@ const socketPath = path.join(os.tmpdir(), `ai-sensor-test-${process.pid}.sock`)
 const quietLog = { warn: jest.fn() }
 const UPLOAD_INTERVAL_SECONDS = 600
 
-const fake = { server: null, requests: [] }
+let fakeSensor = null
+let requests = []
 
 // Answers each request line with the next scripted reply for that request type.
 const startFakeSensor = (repliesByType) => new Promise((resolve) => {
-  fake.requests = []
-  fake.server = net.createServer((caller) => {
+  requests = []
+  fakeSensor = net.createServer((caller) => {
     readline.createInterface({ input: caller }).on('line', (line) => {
       const request = JSON.parse(line)
-      fake.requests.push(request)
+      requests.push(request)
       const scripted = repliesByType[request.type]
       const reply = Array.isArray(scripted) ? (scripted.length > 1 ? scripted.shift() : scripted[0]) : scripted
       caller.write(JSON.stringify(reply || { ok: true }) + '\n')
     })
   })
-  fake.server.listen(socketPath, resolve)
+  fakeSensor.listen(socketPath, resolve)
 })
 
 afterEach(() => new Promise((resolve) => {
   quietLog.warn.mockClear()
-  if (!fake.server) {
+  if (!fakeSensor) {
     return resolve()
   }
-  fake.server.close(() => {
-    fake.server = null
+  fakeSensor.close(() => {
+    fakeSensor = null
     fs.rmSync(socketPath, { force: true })
     resolve()
   })
@@ -58,12 +60,12 @@ describe('collectFromSensor', () => {
     const findings = await collectFromSensor(socketPath, quietLog, UPLOAD_INTERVAL_SECONDS)
     expect(findings.applications).toEqual([{ applicationName: 'Claude Code' }, { applicationName: 'Cursor' }])
     expect(findings.report).toEqual(report)
-    expect(_.map(fake.requests, 'type')).toEqual(['hello', 'configure', 'collect'])
-    expect(fake.requests[1].settings).toEqual({ enabled: true, scanIntervalMinutes: 5 })
+    expect(requests.map((request) => request.type)).toEqual(['hello', 'configure', 'collect'])
+    expect(requests[1].settings).toEqual({ enabled: true, scanIntervalMinutes: 5 })
 
     await findings.confirm()
     findings.close()
-    expect(fake.requests[3]).toEqual({ type: 'confirm', batchId: 'batch-1' })
+    expect(requests[3]).toEqual({ type: 'confirm', batchId: 'batch-1' })
   })
 
   it('waits for the first scan to finish', async () => {
@@ -146,8 +148,8 @@ describe('the policies on every configure', () => {
     const findings = await collectFromSensor(socketPath, quietLog, UPLOAD_INTERVAL_SECONDS, policies)
     findings.close()
 
-    const configures = _.filter(fake.requests, { type: 'configure' })
-    expect(_.map(configures, 'settings')).toEqual([{ enabled: true, scanIntervalMinutes: 5, cortex: CORTEX }])
+    const configures = requests.filter((request) => request.type === 'configure')
+    expect(configures.map((request) => request.settings)).toEqual([{ enabled: true, scanIntervalMinutes: 5, cortex: CORTEX }])
     expect(scanningSettings(UPLOAD_INTERVAL_SECONDS, policies)).toEqual({ enabled: true, scanIntervalMinutes: 5, cortex: CORTEX })
   })
 })
@@ -162,8 +164,8 @@ describe('syncSensorPolicies', () => {
 
     const sync = await syncSensorPolicies(socketPath, quietLog, settings)
 
-    expect(_.map(fake.requests, 'type')).toEqual(['hello', 'configure', 'collectCortexEvents'])
-    expect(fake.requests[1].settings).toEqual(settings)
+    expect(requests.map((request) => request.type)).toEqual(['hello', 'configure', 'collectCortexEvents'])
+    expect(requests[1].settings).toEqual(settings)
     expect(sync.appBlocks).toEqual([BLOCK])
     expect(sync.prompts).toEqual([PROMPT])
     sync.close()
@@ -174,12 +176,12 @@ describe('syncSensorPolicies', () => {
     await startFakeSensor({ collectCortexEvents: { ok: true, cortexEvents: { appBlocks: [BLOCK], prompts: [PROMPT] } } })
 
     const sync = await syncSensorPolicies(socketPath, quietLog, scanningSettings(UPLOAD_INTERVAL_SECONDS, {}))
-    expect(_.some(fake.requests, { type: 'confirmCortexEvents' })).toBe(false)
+    expect(requests.some((request) => request.type === 'confirmCortexEvents')).toBe(false)
 
     await sync.confirm()
     sync.close()
 
-    expect(_.last(fake.requests)).toEqual({ type: 'confirmCortexEvents', eventIds: ['block-1', 'prompt-1'] })
+    expect(requests[requests.length - 1]).toEqual({ type: 'confirmCortexEvents', eventIds: ['block-1', 'prompt-1'] })
   })
 
   it('takes nothing from a sensor with nothing waiting', async () => {
@@ -208,35 +210,36 @@ describe('syncSensorPolicies', () => {
 describe('uploadCortexEvents', () => {
   const block = (number) => ({ id: `block-${number}`, policyId: 'policy-1', domain: 'chatgpt.com', applicationName: 'ChatGPT' })
   const prompt = (number, content) => ({ id: `prompt-${number}`, domain: 'claude.ai', applicationName: 'Claude', content })
+  const range = (count) => [...Array(count).keys()]
   const httpError = (status) => Object.assign(new Error(`HTTP error ${status}`), { response: { status } })
   const waiting = (appBlocks, prompts) => ({ appBlocks, prompts, confirm: jest.fn(async () => {}) })
 
   // Fails when: a device with more than Sprinto takes in one report never gets any event through.
   it('sends at most 200 events at a time and confirms each part once Sprinto has it', async () => {
-    const sync = waiting(_.map(_.range(250), block), [prompt(1, 'hi')])
+    const sync = waiting(range(250).map(block), [prompt(1, 'hi')])
     const upload = jest.fn(async () => {})
 
     await uploadCortexEvents(sync, upload, quietLog)
 
-    expect(_.map(upload.mock.calls, ([part]) => part.appBlocks.length + part.prompts.length)).toEqual([200, 51])
+    expect(upload.mock.calls.map(([part]) => part.appBlocks.length + part.prompts.length)).toEqual([200, 51])
     expect(upload.mock.calls[1][0].prompts).toEqual([prompt(1, 'hi')])
-    expect(_.map(sync.confirm.mock.calls, '0.length')).toEqual([200, 51])
+    expect(sync.confirm.mock.calls.map(([eventIds]) => eventIds.length)).toEqual([200, 51])
     expect(sync.confirm.mock.calls[1][0]).toContain('prompt-1')
   })
 
   it('keeps each part well under the size Sprinto accepts', async () => {
-    const sync = waiting([], _.map(_.range(100), (number) => prompt(number, 'x'.repeat(4000))))
+    const sync = waiting([], range(100).map((number) => prompt(number, 'x'.repeat(4000))))
     const upload = jest.fn(async () => {})
 
     await uploadCortexEvents(sync, upload, quietLog)
 
     expect(upload.mock.calls.length).toBeGreaterThan(1)
-    _.forEach(upload.mock.calls, ([part]) => expect(Buffer.byteLength(JSON.stringify(part))).toBeLessThan(300 * 1024))
+    upload.mock.calls.forEach(([part]) => expect(Buffer.byteLength(JSON.stringify(part))).toBeLessThan(300 * 1024))
   })
 
   // Fails when: one event Sprinto refuses holds back every later event from the device.
   it('drops a part Sprinto refuses and goes on with the rest', async () => {
-    const sync = waiting(_.map(_.range(201), block), [])
+    const sync = waiting(range(201).map(block), [])
     const upload = jest.fn().mockRejectedValueOnce(httpError(400)).mockResolvedValue()
 
     await uploadCortexEvents(sync, upload, quietLog)
@@ -247,7 +250,7 @@ describe('uploadCortexEvents', () => {
 
   // Fails when: events are lost because Sprinto could not be reached.
   it('confirms nothing more and fails when Sprinto cannot take them now', async () => {
-    const sync = waiting(_.map(_.range(201), block), [])
+    const sync = waiting(range(201).map(block), [])
     const upload = jest.fn().mockResolvedValueOnce().mockRejectedValueOnce(httpError(503))
 
     await expect(uploadCortexEvents(sync, upload, quietLog)).rejects.toThrow('HTTP error 503')
@@ -268,8 +271,8 @@ describe('isRefusedToken', () => {
   it('is true only when Sprinto refuses the device', () => {
     const withStatus = (status) => ({ response: { status } })
 
-    expect(_.map([401, 403], (status) => isRefusedToken(withStatus(status)))).toEqual([true, true])
-    expect(_.map([400, 500, 503], (status) => isRefusedToken(withStatus(status)))).toEqual([false, false, false])
+    expect([401, 403].map((status) => isRefusedToken(withStatus(status)))).toEqual([true, true])
+    expect([400, 500, 503].map((status) => isRefusedToken(withStatus(status)))).toEqual([false, false, false])
     expect(isRefusedToken(new Error('Request timeout'))).toBe(false)
   })
 })
@@ -387,7 +390,7 @@ describe('keepSensor', () => {
     await settled()
     spawned[2].emit('exit', 1)
 
-    expect(_.map(timers, 'delay')).toEqual([5000, 10000, 20000])
+    expect(timers.map((timer) => timer.delay)).toEqual([5000, 10000, 20000])
   })
 
   it('never waits longer than five minutes, and goes back to a short wait after a steady run', async () => {
@@ -395,12 +398,11 @@ describe('keepSensor', () => {
     const sensor = keeper()
     sensor.keep(true)
     await settled()
-    const failAndRestart = async () => {
-      _.last(spawned).emit('exit', 1)
-      _.last(timers).run()
+    for (let failures = 0; failures < 10; failures += 1) {
+      spawned[spawned.length - 1].emit('exit', 1)
+      timers[timers.length - 1].run()
       await settled()
     }
-    await _.reduce(_.range(10), (previous) => previous.then(failAndRestart), Promise.resolve())
     expect(timers[timers.length - 1].delay).toBe(5 * 60 * 1000)
 
     clock.now += 60 * 1000
@@ -446,20 +448,20 @@ describe('keepSensor', () => {
   // Fails when: a release Sprinto replaced while the old one was downloading is the one that runs.
   it('runs the newer release when it is asked for while the older one is still being found', async () => {
     const { spawnSensor, keeper } = laptop()
-    const firstFind = {}
+    let finishFirstFind = null
     const findSensor = jest.fn()
-      .mockImplementationOnce(() => new Promise((resolve) => { firstFind.finish = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishFirstFind = resolve }))
       .mockResolvedValue('/user-data/ai-sensor/0.2.0/sensor')
     const sensor = keeper({ findSensor })
 
     sensor.keep(true)
     sensor.stop()
     sensor.keep(true)
-    firstFind.finish('/user-data/ai-sensor/0.1.0/sensor')
+    finishFirstFind('/user-data/ai-sensor/0.1.0/sensor')
     await settled()
     await settled()
 
-    expect(_.map(spawnSensor.mock.calls, 0)).toEqual(['/user-data/ai-sensor/0.2.0/sensor'])
+    expect(spawnSensor.mock.calls.map(([binaryPath]) => binaryPath)).toEqual(['/user-data/ai-sensor/0.2.0/sensor'])
   })
 
   it('starts again when the sensor could not be started at all', async () => {

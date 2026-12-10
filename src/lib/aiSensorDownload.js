@@ -3,9 +3,15 @@ import fs from 'fs'
 import http from 'http'
 import https from 'https'
 import path from 'path'
-import _ from 'lodash'
 
-// Sprinto names only a version: the release address and signing keys are built in, so a server cannot swap the program.
+/**
+ * Gets the AI sensor onto this device when Sprinto asks for it, and proves it is Sprinto's before it may run.
+ *
+ * Sprinto only names a version. Where releases live and the keys that sign them are part of this app, so a
+ * compromised or mistaken server cannot point the app at another program. A release is a folder holding the sensor,
+ * a manifest with the sensor's hash, and Sprinto's signature over the manifest. Every check runs again before each
+ * start, on the copy this device holds.
+ */
 
 const MANIFEST = 'manifest.json'
 const SIGNATURE = 'manifest.json.sig'
@@ -19,12 +25,14 @@ const LARGEST_SENSOR_BYTES = 200 * 1024 * 1024
 // Where Sprinto publishes sensor releases. Part of the app, never taken from a server answer.
 export const SENSOR_RELEASE_URL = 'https://static.sprinto.com/drsprinto/ai-sensor'
 
-// Public halves of Sprinto's release keys (base64 SPKI); empty until the key exists, so only a development run installs one.
+// The public halves of Sprinto's release signing keys (base64 SPKI), as scripts/release.go in the sensor repository
+// prints them. None yet: until Sprinto creates its release key, no sensor can be installed outside a development run.
 export const SPRINTO_RELEASE_KEYS = []
 
 const DOWNLOAD_TIMEOUT_MILLISECONDS = 2 * 60 * 1000
 
-// HTTPS from the release address itself, never from a redirect; a development run may read a folder served locally.
+// Releases come over HTTPS and from the release address itself, never from where a redirect points. A development
+// run may read a folder served on this machine.
 export const downloadOver = (allowsHttp) => (address, largestBytes) => new Promise((resolve, reject) => {
   const { protocol } = new URL(address)
   if (protocol !== 'https:' && !(allowsHttp && protocol === 'http:')) {
@@ -43,10 +51,10 @@ export const downloadOver = (allowsHttp) => (address, largestBytes) => new Promi
       return
     }
     const pieces = []
-    const received = { bytes: 0 }
+    let received = 0
     response.on('data', (piece) => {
-      received.bytes += piece.length
-      if (received.bytes > largestBytes) {
+      received += piece.length
+      if (received > largestBytes) {
         refuse(`${address} is larger than the ${largestBytes} bytes it may be`)
         return
       }
@@ -121,14 +129,18 @@ function heldSensor (home, options) {
 }
 
 const removeOtherVersions = (folder, version) => {
-  const others = _.filter(fs.readdirSync(folder), (name) => name !== version && isSensorVersion(name))
-  _.forEach(others, (name) => fs.rmSync(path.join(folder, name), { recursive: true, force: true }))
+  fs.readdirSync(folder)
+    .filter((name) => name !== version && isSensorVersion(name))
+    .forEach((name) => fs.rmSync(path.join(folder, name), { recursive: true, force: true }))
 }
 
 // Once the sensor is not wanted, no copy of it stays on the device.
 export const removeInstalledSensors = (folder) => fs.rmSync(folder, { recursive: true, force: true })
 
-// Downloads the release when this device lacks it; throws, leaving nothing runnable, when no checked sensor can be had.
+/**
+ * Returns the path of a sensor that passed every check, downloading the release first when this device does not
+ * hold it. Throws when no such sensor can be had, and leaves nothing runnable behind.
+ */
 export async function installedSensor (options) {
   const { folder, version, releaseUrl, publicKeys, target, download } = options
   if (!isSensorVersion(version)) {

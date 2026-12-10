@@ -1,7 +1,12 @@
-// The sensor runs only on a connected device whose token can be read; whenever it is not wanted, its copy is deleted.
+/**
+ * Decides whether the AI sensor runs on this device, and switches it off.
+ *
+ * It runs only on a connected device whose token can be read, in the release Sprinto names. Whenever it is not wanted,
+ * the downloaded copy is deleted too. The parts are passed in, so the rules have tests apart from start.js.
+ */
 export function aiSensorControl (options) {
   const { aiSensor, readToken, isConnected, wantedVersion, switchOff, removeHeldSensors, log } = options
-  const kept = { version: null }
+  let keptVersion = null
 
   // A token the system can no longer decrypt is no token: it must not stop the app from starting.
   const hasToken = () => {
@@ -16,10 +21,10 @@ export function aiSensorControl (options) {
 
   const keepIfWanted = () => {
     const version = isConnected() && hasToken() ? wantedVersion() : null
-    if (version !== kept.version) {
+    if (version !== keptVersion) {
       // Another release replaces the running one.
       aiSensor.stop()
-      kept.version = version
+      keptVersion = version
     }
     aiSensor.keep(Boolean(version))
     if (!version) {

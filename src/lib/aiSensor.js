@@ -2,14 +2,19 @@ import { spawn } from 'child_process'
 import net from 'net'
 import path from 'path'
 import readline from 'readline'
-import _ from 'lodash'
 
 const PROTOCOL_VERSION = 1
 const REPLY_TIMEOUT_MILLISECONDS = 5000
 const SCAN_WAIT_MILLISECONDS = 45000
 const SCAN_POLL_MILLISECONDS = 1000
 
-// The sensor holds no login: it listens on a private socket, and a missing or failing one never stops the app report.
+/**
+ * Talks to the AI sensor, a separate program that finds the AI tools on this device.
+ *
+ * The sensor listens on a private local socket and holds no login. This app switches it on or off,
+ * takes what it found, and tells it once the upload reached Sprinto so it can drop that batch.
+ * A missing or failing sensor never stops the existing application report.
+ */
 export const sensorSocketPath = (appDataFolder) => path.join(appDataFolder, 'SprintoAISensor', 'sensor.sock')
 
 const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
@@ -20,10 +25,13 @@ const openSocket = (socketPath) => new Promise((resolve) => {
   socket.once('error', () => resolve(null))
 })
 
-const withTimeout = (promise, description) => new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error(`sensor did not answer ${description}`)), REPLY_TIMEOUT_MILLISECONDS)
-  promise.finally(() => clearTimeout(timer)).then(resolve, reject)
-})
+const withTimeout = (promise, description) => {
+  let timer = null
+  const timeout = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`sensor did not answer ${description}`)), REPLY_TIMEOUT_MILLISECONDS)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
 
 export async function connectToSensor (socketPath) {
   const socket = await openSocket(socketPath)
@@ -56,14 +64,16 @@ export async function connectToSensor (socketPath) {
   return { ask, close }
 }
 
-// Without Sprinto's signed settings nothing is sent, and the sensor switches every policy off.
+// What Sprinto last answered becomes the sensor's `cortex` settings. Without the signed settings there is no policy to
+// apply, so nothing is sent and the sensor switches every policy off.
 export const cortexPolicies = ({ settings, detectorSetToken } = {}) =>
   settings ? { cortex: { ...settings, detectorSetToken } } : {}
 
-// Two scans per upload cycle keep a batch waiting; policies ride along, since configure replaces every setting.
+// `policies` ride on every configure, since configure replaces all settings and a missing one switches it off.
+// Two scans per upload cycle, so a fresh batch is always waiting when this app collects.
 export const scanningSettings = (uploadIntervalSeconds, policies) => ({
   enabled: true,
-  scanIntervalMinutes: _.floor(uploadIntervalSeconds / 120),
+  scanIntervalMinutes: Math.floor(uploadIntervalSeconds / 120),
   ...policies
 })
 
@@ -90,70 +100,74 @@ async function takeBatch (sensor, uploadIntervalSeconds, policies) {
 
 // Every app the sensor saw, AI tools and the rest, by name only: Sprinto decides which ones are AI.
 const applicationsIn = (report) => {
-  const names = _.map([...(report.tools || []), ...(report.unknownApps || [])], (found) => _.trim(_.get(found, 'name')))
-  return _.map(_.uniq(_.compact(names)), (applicationName) => ({ applicationName }))
+  const names = [...(report.tools || []), ...(report.unknownApps || [])].map((found) => ((found && found.name) || '').trim())
+  return [...new Set(names.filter(Boolean))].map((applicationName) => ({ applicationName }))
 }
 
 const NOTHING_COLLECTED = { applications: [], report: null, confirm: async () => {}, close: () => {} }
 
-const connectOrWarn = (socketPath, log, warning) => connectToSensor(socketPath).catch((error) => {
-  log.warn(warning, { err: error.message })
-  return null
-})
-
 export async function collectFromSensor (socketPath, log, uploadIntervalSeconds, policies) {
-  const sensor = await connectOrWarn(socketPath, log, 'aiSensor: nothing collected')
-  if (!sensor) {
-    return NOTHING_COLLECTED
-  }
+  let sensor = null
   try {
+    sensor = await connectToSensor(socketPath)
+    if (!sensor) {
+      return NOTHING_COLLECTED
+    }
     const batch = await takeBatch(sensor, uploadIntervalSeconds, policies)
     if (!batch) {
       sensor.close()
       return NOTHING_COLLECTED
     }
+    const connectedSensor = sensor
     return {
       applications: batch.report ? applicationsIn(batch.report) : [],
       report: batch.report || null,
-      confirm: () => sensor.ask({ type: 'confirm', batchId: batch.id }),
-      close: sensor.close
+      confirm: () => connectedSensor.ask({ type: 'confirm', batchId: batch.id }),
+      close: connectedSensor.close
     }
   } catch (error) {
     log.warn('aiSensor: nothing collected', { err: error.message })
-    sensor.close()
+    if (sensor) {
+      sensor.close()
+    }
     return NOTHING_COLLECTED
   }
 }
 
 const NO_CORTEX_EVENTS = { appBlocks: [], prompts: [], confirm: async () => {}, close: () => {} }
 
-// The sensor keeps the apps it stopped and the prompts sent until `confirm`, so confirm only after the upload succeeded.
+// Between scans: hands the sensor fresh settings and takes what the policies did since the last call, the apps it
+// stopped and the prompts sent. The sensor keeps them until `confirm`, so call it only after the upload succeeded.
 export async function syncSensorPolicies (socketPath, log, settings) {
-  const sensor = await connectOrWarn(socketPath, log, 'aiSensor: policies not synced')
-  if (!sensor) {
-    return NO_CORTEX_EVENTS
-  }
+  let sensor = null
   try {
+    sensor = await connectToSensor(socketPath)
+    if (!sensor) {
+      return NO_CORTEX_EVENTS
+    }
     await sensor.ask({ type: 'configure', settings })
     const { cortexEvents = {} } = await sensor.ask({ type: 'collectCortexEvents' })
     const appBlocks = cortexEvents.appBlocks || []
     const prompts = cortexEvents.prompts || []
-    const allEventIds = _.map([...appBlocks, ...prompts], 'id')
+    const allEventIds = [...appBlocks, ...prompts].map((event) => event.id)
+    const connectedSensor = sensor
     return {
       appBlocks,
       prompts,
       // With no list, every event taken; with a list, only those, as one part of the upload goes through.
-      confirm: (eventIds) => sensor.ask({ type: 'confirmCortexEvents', eventIds: eventIds || allEventIds }),
-      close: sensor.close
+      confirm: (eventIds) => connectedSensor.ask({ type: 'confirmCortexEvents', eventIds: eventIds || allEventIds }),
+      close: connectedSensor.close
     }
   } catch (error) {
     log.warn('aiSensor: policies not synced', { err: error.message })
-    sensor.close()
+    if (sensor) {
+      sensor.close()
+    }
     return NO_CORTEX_EVENTS
   }
 }
 
-const responseStatus = (error) => _.get(error, 'response.status')
+const responseStatus = (error) => error && error.response && error.response.status
 
 // Sprinto refuses this device's token: it was revoked, or the person left. The sensor must stop.
 export const isRefusedToken = (error) => [401, 403].includes(responseStatus(error))
@@ -162,22 +176,27 @@ export const isRefusedToken = (error) => [401, 403].includes(responseStatus(erro
 const MOST_EVENTS_PER_UPLOAD = 200
 const MOST_BYTES_PER_UPLOAD = 200 * 1024
 
-const inParts = (events) => _.reduce(events, (parts, event) => {
-  const last = _.last(parts)
+const inParts = (events) => events.reduce((parts, event) => {
+  const last = parts[parts.length - 1]
   const bytes = Buffer.byteLength(JSON.stringify(event.event))
   if (last && last.events.length < MOST_EVENTS_PER_UPLOAD && last.bytes + bytes <= MOST_BYTES_PER_UPLOAD) {
-    return [..._.initial(parts), { events: [...last.events, event], bytes: last.bytes + bytes }]
+    return [...parts.slice(0, -1), { events: [...last.events, event], bytes: last.bytes + bytes }]
   }
   return [...parts, { events: [event], bytes }]
 }, [])
 
-const ofKind = (part, kind) => _.map(_.filter(part.events, { kind }), 'event')
+const ofKind = (part, kind) => part.events.filter((event) => event.kind === kind).map((event) => event.event)
 
-// A part Sprinto refuses as invalid is dropped so it cannot hold back later events; any other failure stops the upload.
+/**
+ * Sends what the policies did, part by part, and confirms each part to the sensor once Sprinto has it.
+ *
+ * A part Sprinto refuses as invalid is dropped, so it cannot hold back every later event. Any other failure stops the
+ * upload with the rest unconfirmed, and the next sync sends it again.
+ */
 export async function uploadCortexEvents (sync, upload, log) {
   const events = [
-    ..._.map(sync.appBlocks, (event) => ({ kind: 'appBlocks', event })),
-    ..._.map(sync.prompts, (event) => ({ kind: 'prompts', event }))
+    ...sync.appBlocks.map((event) => ({ kind: 'appBlocks', event })),
+    ...sync.prompts.map((event) => ({ kind: 'prompts', event }))
   ]
   const send = async (parts) => {
     if (!parts.length) {
@@ -192,7 +211,7 @@ export async function uploadCortexEvents (sync, upload, log) {
       }
       log.warn('aiSensor: Sprinto refused these events, dropping them', { count: part.events.length, status: responseStatus(error) })
     }
-    await sync.confirm(_.map(part.events, 'event.id'))
+    await sync.confirm(part.events.map((event) => event.event.id))
     return send(rest)
   }
   return send(inParts(events))
@@ -202,7 +221,14 @@ const FIRST_RESTART_MILLISECONDS = 5000
 const LONGEST_RESTART_MILLISECONDS = 5 * 60 * 1000
 const STEADY_RUN_MILLISECONDS = 60 * 1000
 
-// The sensor runs as this app's child, so macOS asks Accessibility for this app and not for a separate program.
+/**
+ * Runs the sensor as this app's child while it is wanted, and starts it again when it stops on its own.
+ *
+ * `findSensor` is asked before every start, the first and each restart, for the path of a sensor that passed its
+ * checks; it may download one, and it throws when there is none. The sensor holds the org's policies in memory
+ * only, so `onStart` is called on every start for this app to configure it again. As a child of this app, macOS
+ * asks for Accessibility for this app and not for a separate program.
+ */
 export function keepSensor (options) {
   const { findSensor, log, trustAnyCaller, onStart } = options
   // Tests pass their own; the production minifier fails on defaults written in the parameter list.
@@ -210,70 +236,79 @@ export function keepSensor (options) {
   const setTimer = options.setTimer || setTimeout
   const clearTimer = options.clearTimer || clearTimeout
   const now = options.now || Date.now
-  // `stops` counts stops, so a start that was finding a sensor when one came knows its find is stale.
-  const state = { sensor: null, wanted: false, finding: false, restartTimer: null, restartDelay: FIRST_RESTART_MILLISECONDS, stops: 0 }
+  let sensor = null
+  let wanted = false
+  let finding = false
+  let restartTimer = null
+  let restartDelay = FIRST_RESTART_MILLISECONDS
+  // Counts stops, so a start that was finding a sensor when one came knows its find is stale.
+  let stops = 0
 
   // A sensor that ran for a while starts again soon; one that cannot be had or keeps failing waits twice as long each time.
   const tryAgain = (reason, ranForMilliseconds, start) => {
-    const delay = ranForMilliseconds >= STEADY_RUN_MILLISECONDS ? FIRST_RESTART_MILLISECONDS : state.restartDelay
-    state.restartDelay = _.min([delay * 2, LONGEST_RESTART_MILLISECONDS])
+    const delay = ranForMilliseconds >= STEADY_RUN_MILLISECONDS ? FIRST_RESTART_MILLISECONDS : restartDelay
+    restartDelay = Math.min(delay * 2, LONGEST_RESTART_MILLISECONDS)
     log.warn('aiSensor: not running, trying again', { ...reason, inMilliseconds: delay })
-    state.restartTimer = setTimer(start, delay)
+    restartTimer = setTimer(start, delay)
   }
 
   const start = async () => {
-    state.restartTimer = null
-    state.finding = true
-    const stopsBefore = state.stops
-    // `findSensor` checks the sensor before every start; it may download one, and it throws when there is none.
-    const found = await findSensor().then((binaryPath) => ({ binaryPath }), (error) => ({ error }))
-    state.finding = false
-    if (state.stops !== stopsBefore) {
+    restartTimer = null
+    finding = true
+    const stopsBefore = stops
+    let binaryPath = null
+    let findError = null
+    try {
+      binaryPath = await findSensor()
+    } catch (error) {
+      findError = error
+    }
+    finding = false
+    if (stops !== stopsBefore) {
       // Stopped while finding, maybe for another release: what was found is not run, and a newer wish starts afresh.
-      if (state.wanted) {
+      if (wanted) {
         start()
       }
       return
     }
-    if (!state.wanted) {
+    if (!wanted) {
       return
     }
-    if (found.error || !found.binaryPath) {
-      tryAgain({ err: found.error ? found.error.message : 'no sensor to run' }, 0, start)
+    if (findError || !binaryPath) {
+      tryAgain({ err: findError ? findError.message : 'no sensor to run' }, 0, start)
       return
     }
 
     const startedAt = now()
-    const started = spawnSensor(found.binaryPath, ['run', ...(trustAnyCaller ? ['-trust-any-caller'] : [])], { stdio: ['ignore', 'ignore', 'pipe'] })
-    state.sensor = started
+    const started = spawnSensor(binaryPath, ['run', ...(trustAnyCaller ? ['-trust-any-caller'] : [])], { stdio: ['ignore', 'ignore', 'pipe'] })
+    sensor = started
     const ended = (reason) => {
-      if (state.sensor !== started) {
+      if (sensor !== started) {
         return
       }
-      state.sensor = null
-      if (state.wanted) {
+      sensor = null
+      if (wanted) {
         tryAgain(reason, now() - startedAt, start)
       }
     }
     started.stderr.on('data', (output) => log.info('aiSensor', { output: output.toString().trim() }))
     started.on('error', (error) => ended({ err: error.message }))
     started.on('exit', (code) => ended({ code }))
-    // The sensor holds the org's policies in memory only, so every start is configured again.
     if (onStart) {
       onStart()
     }
   }
 
   const stop = () => {
-    state.wanted = false
-    state.stops += 1
-    if (state.restartTimer) {
-      clearTimer(state.restartTimer)
-      state.restartTimer = null
+    wanted = false
+    stops += 1
+    if (restartTimer) {
+      clearTimer(restartTimer)
+      restartTimer = null
     }
-    if (state.sensor) {
-      const stopping = state.sensor
-      state.sensor = null
+    if (sensor) {
+      const stopping = sensor
+      sensor = null
       stopping.kill()
     }
   }
@@ -284,12 +319,12 @@ export function keepSensor (options) {
         stop()
         return
       }
-      state.wanted = true
-      if (!state.sensor && !state.finding && !state.restartTimer) {
+      wanted = true
+      if (!sensor && !finding && !restartTimer) {
         start()
       }
     },
     stop,
-    isRunning: () => Boolean(state.sensor)
+    isRunning: () => Boolean(sensor)
   }
 }

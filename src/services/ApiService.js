@@ -202,7 +202,8 @@ export default class ApiService {
     }
   }
 
-  // The org's signed Trust Cortex settings, each AI app's site, and the apps whose prompt box the sensor may read.
+  // The org's signed Trust Cortex settings with what the AI sensor needs on a desktop: each AI app's site, and the apps
+  // whose prompt box it may read.
   static async getCortexSettings(baseUrl, token) {
     try {
       const response = await this.makeRequest({
@@ -224,7 +225,8 @@ export default class ApiService {
     }
   }
 
-  // The apps the sensor stopped and the prompts sent under the org's policies; only counts are logged, never a prompt.
+  // What the org's policies did on this device: the apps the AI sensor stopped and the prompts sent from the apps it
+  // reads. Only counts are logged here, never a prompt.
   static async reportCortexEvents(baseUrl, token, { appBlocks, prompts }) {
     try {
       await this.makeRequest({

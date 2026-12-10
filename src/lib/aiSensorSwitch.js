@@ -6,7 +6,15 @@ const APP_DISCOVERY_KEY = 'installedAppDiscoveryEnabled'
 
 const settings = new Store({ name: 'settings' })
 
-// An answer without a version switches the sensor off; a failed fetch or `aiSensor.unchanged` keeps the last answer.
+/**
+ * What Sprinto wants the AI sensor to do on this device, from its answer next to the policy.
+ *
+ * `settings.aiSensor.version` names the release to run, for an org on the AI Security plan. `settings.installedAppDiscovery`
+ * says whether the org opted in to having the apps on this device listed, which is when the sensor scans. An answer without
+ * them, from an older server or for an org that left, switches them off, and so does logout. A failed request keeps the
+ * last answer, so a device that is offline keeps its policies, and so does `settings.aiSensor.unchanged`, which Sprinto
+ * sends when it could not check the org's plan.
+ */
 export const wantedAiSensorVersion = () => {
   const version = settings.get(VERSION_KEY)
   return isSensorVersion(version) ? version : null

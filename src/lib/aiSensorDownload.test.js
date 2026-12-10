@@ -1,10 +1,11 @@
-/** @jest-environment node */
+/**
+ * @jest-environment node
+ */
 import crypto from 'crypto'
 import fs from 'fs'
 import http from 'http'
 import os from 'os'
 import path from 'path'
-import _ from 'lodash'
 import { downloadOver, installedSensor, isSensorVersion, readManifest, releaseTarget, removeInstalledSensors } from './aiSensorDownload'
 
 const RELEASE_URL = 'https://releases.example/ai-sensor'
@@ -34,9 +35,9 @@ const release = (options = {}) => {
   }
 }
 
-const temporary = { folder: null }
-beforeEach(() => { temporary.folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-sensor-')) })
-afterEach(() => fs.rmSync(temporary.folder, { recursive: true, force: true }))
+let folder = null
+beforeEach(() => { folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-sensor-')) })
+afterEach(() => fs.rmSync(folder, { recursive: true, force: true }))
 
 const published = (releases) => jest.fn(async (address) => {
   const [version, name] = address.slice(RELEASE_URL.length + 1).split('/')
@@ -48,7 +49,7 @@ const published = (releases) => jest.fn(async (address) => {
 })
 
 const install = (download, overrides = {}) => installedSensor({
-  folder: temporary.folder,
+  folder,
   version: '0.1.0',
   releaseUrl: RELEASE_URL,
   publicKeys: [sprinto.publicKey],
@@ -64,10 +65,10 @@ describe('installedSensor', () => {
 
     const binaryPath = await install(download)
 
-    expect(binaryPath).toBe(path.join(temporary.folder, '0.1.0', SENSOR_NAME))
+    expect(binaryPath).toBe(path.join(folder, '0.1.0', SENSOR_NAME))
     expect(fs.readFileSync(binaryPath)).toEqual(SENSOR_BYTES)
     expect(fs.statSync(binaryPath).mode & 0o100).toBe(0o100)
-    expect(_.map(download.mock.calls, 0)).toEqual([
+    expect(download.mock.calls.map(([address]) => address)).toEqual([
       `${RELEASE_URL}/0.1.0/manifest.json`,
       `${RELEASE_URL}/0.1.0/manifest.json.sig`,
       `${RELEASE_URL}/0.1.0/${SENSOR_NAME}`
@@ -114,7 +115,7 @@ describe('installedSensor', () => {
   ])('refuses a release %s, and leaves nothing to run', async (_name, files, message) => {
     await expect(install(published({ '0.1.0': files }))).rejects.toThrow(message)
 
-    expect(fs.existsSync(path.join(temporary.folder, '0.1.0'))).toBe(false)
+    expect(fs.existsSync(path.join(folder, '0.1.0'))).toBe(false)
   })
 
   // Fails when: a manifest edited after signing is believed.
@@ -131,12 +132,12 @@ describe('installedSensor', () => {
 
   it('removes the older release once a newer one is in place, and leaves other files alone', async () => {
     await install(published({ '0.1.0': release() }))
-    fs.writeFileSync(path.join(temporary.folder, 'notes.txt'), 'kept')
+    fs.writeFileSync(path.join(folder, 'notes.txt'), 'kept')
 
     const binaryPath = await install(published({ '0.2.0': release({ version: '0.2.0' }) }), { version: '0.2.0' })
 
-    expect(binaryPath).toBe(path.join(temporary.folder, '0.2.0', SENSOR_NAME))
-    expect(fs.readdirSync(temporary.folder).sort()).toEqual(['0.2.0', 'notes.txt'])
+    expect(binaryPath).toBe(path.join(folder, '0.2.0', SENSOR_NAME))
+    expect(fs.readdirSync(folder).sort()).toEqual(['0.2.0', 'notes.txt'])
   })
 
   // Fails when: a server answer can steer the app to another folder or address.
@@ -176,9 +177,10 @@ describe('downloadOver', () => {
 })
 
 describe('downloadOver, against a server on this machine', () => {
-  const local = { server: null, address: null }
+  let server = null
+  let address = null
   beforeAll(() => new Promise((resolve) => {
-    local.server = http.createServer((request, response) => {
+    server = http.createServer((request, response) => {
       if (request.url === '/moved') {
         response.writeHead(302, { Location: '/sensor' })
         return response.end()
@@ -194,33 +196,33 @@ describe('downloadOver, against a server on this machine', () => {
       }
       response.end(SENSOR_BYTES)
     })
-    local.server.listen(0, '127.0.0.1', () => {
-      local.address = `http://127.0.0.1:${local.server.address().port}`
+    server.listen(0, '127.0.0.1', () => {
+      address = `http://127.0.0.1:${server.address().port}`
       resolve()
     })
   }))
-  afterAll(() => new Promise((resolve) => local.server.close(resolve)))
+  afterAll(() => new Promise((resolve) => server.close(resolve)))
 
   it('returns the bytes of a file within its limit', async () => {
-    expect(await downloadOver(true)(`${local.address}/sensor`, SENSOR_BYTES.length)).toEqual(SENSOR_BYTES)
+    expect(await downloadOver(true)(`${address}/sensor`, SENSOR_BYTES.length)).toEqual(SENSOR_BYTES)
   })
 
   it('drops a file larger than it may be', async () => {
-    await expect(downloadOver(true)(`${local.address}/sensor`, SENSOR_BYTES.length - 1)).rejects.toThrow('larger than')
+    await expect(downloadOver(true)(`${address}/sensor`, SENSOR_BYTES.length - 1)).rejects.toThrow('larger than')
   })
 
   it('refuses a missing file', async () => {
-    await expect(downloadOver(true)(`${local.address}/absent`, 1024)).rejects.toThrow('answered 404')
+    await expect(downloadOver(true)(`${address}/absent`, 1024)).rejects.toThrow('answered 404')
   })
 
   // Fails when: a release address that redirects can send the app to another host.
   it('does not follow a redirect', async () => {
-    await expect(downloadOver(true)(`${local.address}/moved`, 1024)).rejects.toThrow('answered 302')
+    await expect(downloadOver(true)(`${address}/moved`, 1024)).rejects.toThrow('answered 302')
   })
 
   // Fails when: a connection dropped halfway leaves the download waiting forever, so the sensor never starts.
   it('fails a download whose connection drops halfway', async () => {
-    await expect(downloadOver(true)(`${local.address}/cut`, 1024)).rejects.toThrow('was cut short')
+    await expect(downloadOver(true)(`${address}/cut`, 1024)).rejects.toThrow('was cut short')
   })
 })
 
@@ -229,15 +231,15 @@ describe('removeInstalledSensors', () => {
   it('deletes every release the device holds', async () => {
     await install(published({ '0.1.0': release() }))
 
-    removeInstalledSensors(temporary.folder)
+    removeInstalledSensors(folder)
 
-    expect(fs.existsSync(temporary.folder)).toBe(false)
+    expect(fs.existsSync(folder)).toBe(false)
   })
 
   it('does nothing when the device holds none', () => {
-    fs.rmSync(temporary.folder, { recursive: true, force: true })
+    fs.rmSync(folder, { recursive: true, force: true })
 
-    expect(() => removeInstalledSensors(temporary.folder)).not.toThrow()
+    expect(() => removeInstalledSensors(folder)).not.toThrow()
   })
 })
 
