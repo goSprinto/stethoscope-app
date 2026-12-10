@@ -34,20 +34,22 @@ const bool = (value) => (typeof value === "boolean" ? value : null);
 
 // XDG_CURRENT_DESKTOP lists desktop names, most specific first
 // ("ubuntu:GNOME", "Budgie:GNOME", "X-Cinnamon"). A name of another desktop
-// wins over GNOME, which desktops built on GNOME add at the end.
-const DESKTOP_NAMES = {
+// wins over GNOME, which desktops built on GNOME add at the end. Budgie locks
+// with GNOME's keys. A Map, so that a value like "constructor" finds nothing.
+const DESKTOP_NAMES = new Map(Object.entries({
+  budgie: "gnome",
   kde: "kde",
   "x-cinnamon": "cinnamon",
   cinnamon: "cinnamon",
   mate: "mate",
   xfce: "xfce",
   cosmic: "cosmic",
-};
+}));
 
 // XDG_SESSION_DESKTOP, DESKTOP_SESSION and logind name the session file
 // instead: "ubuntu", "gnome-xorg", "plasmawayland", "cinnamon2d", "xubuntu"
 const SESSION_NAMES = [
-  [/^(gnome|ubuntu)([-_].*)?$|^(pop|zorin)$/, "gnome"],
+  [/^(gnome|ubuntu)([-_].*)?$|^(pop|zorin)$|^budgie(-desktop)?$/, "gnome"],
   [/^(plasma|kde).*$/, "kde"],
   [/^cinnamon.*$/, "cinnamon"],
   [/^mate$/, "mate"],
@@ -57,7 +59,7 @@ const SESSION_NAMES = [
 
 const kindFromList = (value) => {
   const names = value.split(":").map((name) => name.trim().toLowerCase());
-  const other = names.map((name) => DESKTOP_NAMES[name]).find(Boolean);
+  const other = names.map((name) => DESKTOP_NAMES.get(name)).find(Boolean);
   if (other) return other;
   return names.some((name) => /^gnome(-[\w-]+)?$/.test(name)) ? "gnome" : null;
 };
@@ -188,7 +190,9 @@ const kdeValue = (key, value) => {
     if (/^(false|off|no|0)$/i.test(value)) return false;
     return null;
   }
-  return /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : null;
+  // KConfig reads a number that isn't a whole one as the default, which we
+  // can't tell apart from a bad read
+  return /^-?\d+$/.test(value) ? Number(value) : null;
 };
 
 // kscreenlocker locks Timeout minutes after the last input when Autolock is
@@ -241,14 +245,12 @@ export function parseLockers(output) {
 }
 
 // `xfconf-query -c xfce4-screensaver -lv` followed by "exit=<code>": one
-// "property value" line per set property. An empty channel exits 1 with
-// "Channel ... contains no properties": every value is the default then.
-// Returns null when the channel couldn't be read.
+// "property value" line per set property, none when every value is the
+// default. Returns null when the channel couldn't be read (exit not 0).
 export function parseXfconf(output) {
   const text = String(output || "");
   const exit = /(?:^|\n)exit=(\d+)\s*$/.exec(text);
-  if (!exit) return null;
-  if (exit[1] !== "0") return /contains no properties/i.test(text) ? {} : null;
+  if (!exit || exit[1] !== "0") return null;
   const values = {};
   text.split(/\r?\n/).forEach((line) => {
     const match = /^(\/\S+)\s+(.*?)\s*$/.exec(line);
@@ -334,9 +336,13 @@ export function parseCosmicScreenOff(output) {
 // cosmic-idle locks right after it turns the screen off, so the lock time is
 // the screen-off time: the user's, else the system default, else built-in.
 // The 5.5 s fade before the lock isn't counted, as GNOME's fade isn't: every
-// reader reports the configured timers.
+// reader reports the configured timers. Only a running cosmic-idle locks:
+// a session that just names COSMIC has nothing that does.
 export function cosmicLock(raw) {
   const screen = asObject(raw);
+  // `pgrep -a`: "1234 /usr/bin/cosmic-idle"
+  const idleRunning = /^\s*\d+\s+\S/m.test(String(screen.idle || ""));
+  if (!idleRunning) return { lockSeconds: NOT_LOCKED, idleRunning, screenOffMs: null };
   const user = parseCosmicScreenOff(screen.user);
   const system = user === "absent" ? parseCosmicScreenOff(screen.system) : user;
   const screenOffMs = system === "absent" ? COSMIC_DEFAULT_SCREEN_OFF_MS : system;
@@ -344,7 +350,7 @@ export function cosmicLock(raw) {
     typeof screenOffMs === "number" && screenOffMs > 0
       ? Math.ceil(screenOffMs / 1000)
       : NOT_LOCKED;
-  return { lockSeconds, screenOffMs: screenOffMs === undefined ? null : screenOffMs };
+  return { lockSeconds, idleRunning, screenOffMs: screenOffMs === undefined ? null : screenOffMs };
 }
 
 // ---- dispatch -----------------------------------------------------------

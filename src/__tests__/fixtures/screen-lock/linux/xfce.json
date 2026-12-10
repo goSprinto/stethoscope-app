@@ -30,7 +30,67 @@
     "lockers": [
       "3011 /usr/local/bin/xfce4-screensaver 600"
     ],
-    "xfconf": []
+    "xfconf": [
+      "/lock/enabled                 false",
+      "/lock/saver-activation/delay  1",
+      "/saver/idle-activation/delay  10",
+      "exit=0"
+    ]
+  },
+  "xfce4-screensaver-saver-off": {
+    "lightLocker": [
+      "apps.light-locker lock-after-screensaver uint32 5"
+    ],
+    "lockers": [
+      "3011 /usr/local/bin/xfce4-screensaver 600"
+    ],
+    "xfconf": [
+      "/lock/saver-activation/delay  1",
+      "/saver/idle-activation/delay  10",
+      "/saver/enabled  false",
+      "exit=0"
+    ]
+  },
+  "xfce4-screensaver-idle-activation-off": {
+    "lightLocker": [
+      "apps.light-locker lock-after-screensaver uint32 5"
+    ],
+    "lockers": [
+      "3011 /usr/local/bin/xfce4-screensaver 600"
+    ],
+    "xfconf": [
+      "/lock/saver-activation/delay  1",
+      "/saver/idle-activation/delay  10",
+      "/saver/idle-activation/enabled  false",
+      "exit=0"
+    ]
+  },
+  "xfce4-screensaver-lock-with-saver-off": {
+    "lightLocker": [
+      "apps.light-locker lock-after-screensaver uint32 5"
+    ],
+    "lockers": [
+      "3011 /usr/local/bin/xfce4-screensaver 600"
+    ],
+    "xfconf": [
+      "/lock/saver-activation/enabled  false",
+      "/lock/saver-activation/delay  1",
+      "/saver/idle-activation/delay  10",
+      "exit=0"
+    ]
+  },
+  "xfce4-screensaver-idle-0-lock-600": {
+    "lightLocker": [
+      "apps.light-locker lock-after-screensaver uint32 5"
+    ],
+    "lockers": [
+      "3011 /usr/local/bin/xfce4-screensaver 600"
+    ],
+    "xfconf": [
+      "/lock/saver-activation/delay  600",
+      "/saver/idle-activation/delay  0",
+      "exit=0"
+    ]
   },
   "xfce4-screensaver-no-session-bus": {
     "lightLocker": [

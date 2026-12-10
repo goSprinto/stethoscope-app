@@ -8,8 +8,13 @@ describe("sessionDesktop", () => {
     [{ XDG_CURRENT_DESKTOP: "ubuntu:GNOME" }, "gnome"],
     // desktops built on GNOME list it last; Budgie uses GNOME's keys
     [{ XDG_CURRENT_DESKTOP: "Budgie:GNOME" }, "gnome"],
+    [{ XDG_CURRENT_DESKTOP: "Budgie" }, "gnome"],
     [{ XDG_CURRENT_DESKTOP: "X-Cinnamon" }, "cinnamon"],
+    [{ XDG_CURRENT_DESKTOP: "MATE" }, "mate"],
     [{ XDG_CURRENT_DESKTOP: "XFCE" }, "xfce"],
+    [{ XDG_CURRENT_DESKTOP: "COSMIC" }, "cosmic"],
+    // a variable named like an Object property is still an unknown desktop
+    [{ XDG_CURRENT_DESKTOP: "constructor" }, null],
     [{ XDG_CURRENT_DESKTOP: "Unity:Unity7:ubuntu", DESKTOP_SESSION: "ubuntu" }, null],
   ])("%j is %s", (env, kind) => {
     expect(sessionDesktop(env).kind).toBe(kind);
@@ -17,6 +22,7 @@ describe("sessionDesktop", () => {
 
   it("falls back to the session name, then logind", () => {
     expect(sessionDesktop({ DESKTOP_SESSION: "plasmawayland" }).kind).toBe("kde");
+    expect(sessionDesktop({ DESKTOP_SESSION: "budgie-desktop" }).kind).toBe("gnome");
     expect(sessionDesktop({}, "xubuntu\n").kind).toBe("xfce");
     expect(sessionDesktop({ XDG_CURRENT_DESKTOP: "KDE" }, "ubuntu").kind).toBe("kde");
   });
@@ -40,6 +46,7 @@ describe.each([
       ["plasma5-defaults", 305],
       ["plasma6-timeout-10-grace-30", 630],
       ["plasma6-autolock-off", -1],
+      ["plasma6-timeout-0", -1],
       ["plasma6-lock-off", -1],
       ["plasma6-require-password-off", -1],
     ],
@@ -61,6 +68,7 @@ describe.each([
       // both delays are minutes
       ["idle-10-delay-2", 720],
       ["idle-activation-off", -1],
+      ["lock-off", -1],
       ["lock-screen-disabled", -1],
     ],
   ],
@@ -70,7 +78,13 @@ describe.each([
       // xfce4-screensaver: an empty xfconf channel means its defaults, 5 + 0 min
       ["xfce4-screensaver-defaults", 300],
       ["xfce4-screensaver-10-1", 660],
+      // idle below 1 min counts as 10, and each delay stops at 480 min
+      ["xfce4-screensaver-idle-0-lock-600", (10 + 480) * 60],
+      // each of the four switches turns locking off on its own
+      ["xfce4-screensaver-saver-off", -1],
+      ["xfce4-screensaver-idle-activation-off", -1],
       ["xfce4-screensaver-lock-off", -1],
+      ["xfce4-screensaver-lock-with-saver-off", -1],
       // xfconf unreachable is not "all defaults"
       ["xfce4-screensaver-no-session-bus", -1],
       // light-locker: X screen saver timeout + lock-after-screensaver
@@ -91,12 +105,15 @@ it("XFCE reads only a locker that runs", () => {
 });
 
 it("COSMIC reads the user's screen_off_time, then the system default, then 15 min", () => {
-  expect(lockOf("cosmic", { user: "absent", system: "absent" })).toBe(900);
-  expect(lockOf("cosmic", { user: "Some(300000)", system: "Some(600000)" })).toBe(300);
-  expect(lockOf("cosmic", { user: "absent", system: "Some(600000)" })).toBe(600);
-  expect(lockOf("cosmic", { user: "None", system: "absent" })).toBe(-1);
+  const idle = "2210 /usr/bin/cosmic-idle";
+  expect(lockOf("cosmic", { idle, user: "absent", system: "absent" })).toBe(900);
+  expect(lockOf("cosmic", { idle, user: "Some(300000)", system: "Some(600000)" })).toBe(300);
+  expect(lockOf("cosmic", { idle, user: "absent", system: "Some(600000)" })).toBe(600);
+  expect(lockOf("cosmic", { idle, user: "None", system: "absent" })).toBe(-1);
   // the user's file couldn't be read: cosmic-idle falls back, we don't guess
-  expect(lockOf("cosmic", { system: "Some(600000)" })).toBe(-1);
+  expect(lockOf("cosmic", { idle, system: "Some(600000)" })).toBe(-1);
+  // nothing locks without cosmic-idle, whatever the files say
+  expect(lockOf("cosmic", { user: "absent", system: "absent" })).toBe(-1);
 });
 
 describe("linuxScreenLock", () => {
@@ -106,6 +123,12 @@ describe("linuxScreenLock", () => {
     Object.keys(READERS)
       .filter((kind) => kind !== "gnome")
       .forEach((kind) => expect(lockOf(kind, gnomeDefaults)).toBe(-1));
+  });
+
+  it("fails a device when a key it needs wasn't read", () => {
+    // a missing switch must not count as "lock allowed"
+    expect(lockOf("gnome", { ...fixture("gnome", "ubuntu-24.04"), lockdown: "" })).toBe(-1);
+    expect(lockOf("mate", { ...fixture("mate", "1.28-defaults"), lockdown: "" })).toBe(-1);
   });
 
   it("fails an unknown desktop or nothing read, without throwing", () => {

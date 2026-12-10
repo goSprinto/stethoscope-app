@@ -164,10 +164,23 @@ describe('Linux screen lock resolvers', () => {
     scripts({ 'screen-lock/gnome': { screen: linuxFixture('gnome', 'idle-never') } })
     expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
 
+    // kmd answers `true` when a script fails
+    kmd.mockResolvedValue(true)
+    expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
+
     jest.spyOn(console, 'error').mockImplementation(() => {})
     kmd.mockRejectedValue(new Error('boom'))
     expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
     console.error.mockRestore()
+  })
+
+  it('reports the desktop and the values behind the verdict, for debug info', async () => {
+    const { linuxScreenLockReport } = require('./LinuxDevice')
+    process.env.XDG_CURRENT_DESKTOP = 'MATE'
+    scripts({ 'screen-lock/mate': { screen: linuxFixture('mate', 'lock-off') } })
+    expect(await linuxScreenLockReport()).toMatchObject({
+      desktop: 'MATE', kind: 'mate', lockSeconds: -1, lockEnabled: false
+    })
   })
 
   it('fails an unknown desktop without reading anything', async () => {

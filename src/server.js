@@ -15,6 +15,7 @@ import helmet from "helmet";
 import path from "path";
 import pkg from "../package.json";
 import Resolvers from "./resolvers/";
+import { linuxScreenLockReport } from "./resolvers/platform/LinuxDevice";
 import socketio from "socket.io";
 import spacesToCamelCase from "./lib/spacesToCamelCase";
 import yaml from "js-yaml";
@@ -62,6 +63,17 @@ async function precompile() {
   return readdirSync(dir)
     .filter((file) => file.endsWith(".sh"))
     .map((file) => compile(readFileSync(path.join(dir, file), "utf8")));
+}
+
+// data that no top-level script collects: Linux reads the screen lock with the
+// detected desktop's script only. Added to debug info and /raw.
+async function platformData() {
+  if (process.platform !== "linux") return {};
+  try {
+    return { screen: await linuxScreenLockReport() };
+  } catch (e) {
+    return {};
+  }
 }
 
 // used to ensure that user is not shown multiple notifications for a login scan
@@ -214,7 +226,7 @@ export default async function startServer(
             return { name: { error: e } };
           }
         });
-        const checkData = await Promise.all(promises);
+        const checkData = await Promise.all([...promises, platformData()]);
         // format response
         const sep = `\n${"=".repeat(20)}\n`;
         const file = readFileSync(log.getLogFile());
@@ -258,7 +270,7 @@ export default async function startServer(
           return "";
         }
       });
-      const checkData = await Promise.all(promises);
+      const checkData = await Promise.all([...promises, platformData()]);
       if (!res.headersSent) res.json(extend(true, {}, ...checkData));
     } finally {
       clearTimeout(rawTimer);

@@ -3,6 +3,19 @@ import { linuxScreenLock, sessionDesktop } from '../../lib/screenLock/linux'
 import linuxFriendlyName from './LinuxDeviceName'
 import applicationRunningFilter from '../../lib/applicationRunningFilter'
 
+// the session's desktop, and the lock time with the values its reader used.
+// Only the reader of that desktop runs. Debug info and /raw show this too,
+// as no top-level script reads the screen lock on Linux.
+export async function linuxScreenLockReport (context = {}) {
+  let { desktop, kind } = sessionDesktop(process.env)
+  if (!desktop) {
+    const logind = await kmd('session-desktop', context)
+    ;({ desktop, kind } = sessionDesktop({}, logind && logind.session && logind.session.desktop))
+  }
+  const settings = kind ? await kmd(`screen-lock/${kind}`, context) : null
+  return { desktop, ...linuxScreenLock(kind, settings && settings.screen) }
+}
+
 export default {
   async friendlyName (root, args, context) {
     const result = await kmd('hardware', context)
@@ -21,19 +34,11 @@ export default {
   },
 
   // seconds until the screen locks, -1 when it never locks, the desktop is
-  // unknown, or nothing could be read. Only the reader of the session's own
-  // desktop runs. Never throws: an error here would fail the whole scan query.
+  // unknown, or nothing could be read. Never throws: an error here would fail
+  // the whole scan query.
   async screenLockDelay (root, args, context) {
     try {
-      const fromEnv = sessionDesktop(process.env)
-      let kind = fromEnv.kind
-      if (!fromEnv.desktop) {
-        const logind = await kmd('session-desktop', context)
-        kind = sessionDesktop({}, logind && logind.session && logind.session.desktop).kind
-      }
-      if (!kind) return -1
-      const settings = await kmd(`screen-lock/${kind}`, context)
-      return linuxScreenLock(kind, settings && settings.screen).lockSeconds
+      return (await linuxScreenLockReport(context)).lockSeconds
     } catch (e) {
       console.error('linuxDevice:screenLockDelay', e)
       return -1

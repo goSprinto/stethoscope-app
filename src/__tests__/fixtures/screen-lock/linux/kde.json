@@ -47,6 +47,22 @@
       "RequirePassword=unset"
     ]
   },
+  "plasma6-timeout-0": {
+    "kreadconfig5": [
+      "Autolock=",
+      "Timeout=",
+      "Lock=",
+      "LockGrace=",
+      "RequirePassword="
+    ],
+    "kreadconfig6": [
+      "Autolock=unset",
+      "Timeout=0",
+      "Lock=unset",
+      "LockGrace=unset",
+      "RequirePassword=unset"
+    ]
+  },
   "plasma6-lock-off": {
     "kreadconfig5": [
       "Autolock=",

@@ -11,8 +11,8 @@ tryExec sh -c 'pgrep -a -u \"$(id -u)\" -f \"^([^ ]*/)?(xfce4-screensaver|light-
 save screen.lockers
 remove buffer
 
-# an empty channel (all defaults) exits 1 like a failed read; the exit code
-# and the message tell them apart
+# a channel with every value at its default prints no lines and exits 0; the
+# exit code tells that apart from a failed read
 tryExec sh -c 'xfconf-query -c xfce4-screensaver -lv 2>&1; echo \"exit=$?\"'
 save screen.xfconf
 remove buffer
