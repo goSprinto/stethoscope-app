@@ -221,16 +221,26 @@ const FIRST_RESTART_MILLISECONDS = 5000
 const LONGEST_RESTART_MILLISECONDS = 5 * 60 * 1000
 const STEADY_RUN_MILLISECONDS = 60 * 1000
 
+const noticeIn = (line) => {
+  try {
+    const { notice } = JSON.parse(line)
+    return typeof notice === 'string' ? notice : null
+  } catch (error) {
+    return null
+  }
+}
+
 /**
  * Runs the sensor as this app's child while it is wanted, and starts it again when it stops on its own.
  *
  * `findSensor` is asked before every start, the first and each restart, for the path of a sensor that passed its
  * checks; it may download one, and it throws when there is none. The sensor holds the org's policies in memory
  * only, so `onStart` is called on every start for this app to configure it again. As a child of this app, macOS
- * asks for Accessibility for this app and not for a separate program.
+ * asks for Accessibility for this app and not for a separate program. The sensor shows no notice itself: it writes each
+ * one as a `{"notice": "..."}` line on its output, and `onNotice` shows it, so the notice comes from this app on every OS.
  */
 export function keepSensor (options) {
-  const { findSensor, log, trustAnyCaller, onStart } = options
+  const { findSensor, log, trustAnyCaller, onStart, onNotice } = options
   // Tests pass their own; the production minifier fails on defaults written in the parameter list.
   const spawnSensor = options.spawnSensor || spawn
   const setTimer = options.setTimer || setTimeout
@@ -280,7 +290,7 @@ export function keepSensor (options) {
     }
 
     const startedAt = now()
-    const started = spawnSensor(binaryPath, ['run', ...(trustAnyCaller ? ['-trust-any-caller'] : [])], { stdio: ['ignore', 'ignore', 'pipe'] })
+    const started = spawnSensor(binaryPath, ['run', ...(trustAnyCaller ? ['-trust-any-caller'] : [])], { stdio: ['ignore', 'pipe', 'pipe'] })
     sensor = started
     const ended = (reason) => {
       if (sensor !== started) {
@@ -292,6 +302,12 @@ export function keepSensor (options) {
       }
     }
     started.stderr.on('data', (output) => log.info('aiSensor', { output: output.toString().trim() }))
+    readline.createInterface({ input: started.stdout }).on('line', (line) => {
+      const notice = noticeIn(line)
+      if (notice && onNotice) {
+        onNotice(notice)
+      }
+    })
     started.on('error', (error) => ended({ err: error.message }))
     started.on('exit', (code) => ended({ code }))
     if (onStart) {

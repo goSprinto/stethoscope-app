@@ -21,6 +21,7 @@ import {
   dialog,
   ipcMain,
   nativeImage,
+  Notification,
   session,
   Tray,
   shell,
@@ -159,6 +160,7 @@ const aiSensor = keepSensor({
       await syncSensorPoliciesNow();
       await reportAiDiscoveryNow(settings.get("sprintoAPPBaseUrl"));
     }, SENSOR_START_MILLISECONDS),
+  onNotice: (message) => new Notification({ title: "Sprinto", body: message }).show(),
 });
 // The sensor runs only on a connected device whose org is on the AI Security plan, in the release Sprinto names.
 const aiSensorSwitch = aiSensorControl({

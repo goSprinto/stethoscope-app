@@ -7,6 +7,7 @@ import os from 'os'
 import path from 'path'
 import readline from 'readline'
 import { EventEmitter } from 'events'
+import { PassThrough } from 'stream'
 import {
   collectFromSensor,
   cortexPolicies,
@@ -297,6 +298,7 @@ describe('keepSensor', () => {
     const spawnSensor = jest.fn((binaryPath, args) => {
       const sensor = new EventEmitter()
       sensor.stderr = new EventEmitter()
+      sensor.stdout = new PassThrough()
       sensor.kill = jest.fn()
       sensor.args = args
       spawned.push(sensor)
@@ -320,6 +322,19 @@ describe('keepSensor', () => {
     })
     return { spawned, timers, clock, spawnSensor, findSensor, keeper }
   }
+
+  it('hands each notice line the sensor writes to onNotice, and skips any other line', async () => {
+    const { spawned, keeper } = laptop()
+    const onNotice = jest.fn()
+    keeper({ onNotice }).keep(true)
+    await settled()
+
+    spawned[0].stdout.write('{"notice":"Masked 1 sensitive item(s) in what you pasted."}\n')
+    spawned[0].stdout.write('not a notice\n{"other":1}\n')
+    await settled()
+
+    expect(onNotice.mock.calls).toEqual([['Masked 1 sensitive item(s) in what you pasted.']])
+  })
 
   it('starts the sensor it was handed once it is wanted, and only once', async () => {
     const { spawned, spawnSensor, keeper } = laptop()
