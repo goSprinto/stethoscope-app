@@ -30,6 +30,26 @@ const DEFAULT_LINUX_APP_PATH = "/usr/share";
 const DEFAULT_WIN32_APP_REGISTRY_PATH =
   "HKLM\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall";
 
+// keys of the "settings" store (settings.json). The values are what installed
+// apps have already saved: changing one makes the app lose that setting
+const SETTINGS = Object.freeze({
+  // app version that last ran on this device; differs from package.json
+  // right after an update
+  LAST_RUN_APP_VERSION: "drSprintoAppVersion",
+  IS_SPRINTO_APP_CONNECTED: "isSprintoAppConnected",
+  // the saved token still has to be checked with Sprinto after an update
+  CONNECTION_CHECK_PENDING: "connectionCheckPending",
+  SPRINTO_APP_BASE_URL: "sprintoAPPBaseUrl",
+});
+
+// why checking a token with Sprinto failed (verifyConnection's reason)
+const CONNECTION_FAILURE_REASON = Object.freeze({
+  // Sprinto refused the token
+  REJECTED: "rejected",
+  // no answer from Sprinto, or the check couldn't run
+  UNREACHABLE: "unreachable",
+});
+
 // Application states
 const VALID = "VALID";
 const INVALID_INSTALL_STATE = "INVALID_INSTALL_STATE";
@@ -63,4 +83,6 @@ export {
   INVALID_VERSION,
   SUGGESTED_INSTALL,
   SUGGESTED_UPGRADE,
+  SETTINGS,
+  CONNECTION_FAILURE_REASON,
 };

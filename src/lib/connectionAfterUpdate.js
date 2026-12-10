@@ -1,4 +1,4 @@
-import { SETTINGS_KEYS } from "./settingsKeys";
+import { SETTINGS, CONNECTION_FAILURE_REASON } from "../constants";
 
 // An app update keeps the device connected: the saved token is checked with
 // Sprinto once, and only a token Sprinto refuses disconnects the device. If
@@ -8,10 +8,10 @@ const {
   LAST_RUN_APP_VERSION,
   IS_SPRINTO_APP_CONNECTED,
   CONNECTION_CHECK_PENDING,
-} = SETTINGS_KEYS;
+} = SETTINGS;
 
 // currentAppVersion is the running app's version (package.json)
-export function noteAppVersion(settings, currentAppVersion) {
+export function updateLastRunAppVersion(settings, currentAppVersion) {
   const lastRunAppVersion = settings.get(LAST_RUN_APP_VERSION);
   if (lastRunAppVersion === currentAppVersion) return;
 
@@ -28,15 +28,19 @@ export async function checkConnectionAfterUpdate(settings, verifyStoredToken) {
   const isCheckPending = settings.get(CONNECTION_CHECK_PENDING, false);
   if (!isConnected || !isCheckPending) return isConnected;
 
-  // a check that fails outright must not stop the scan that follows it
-  const { ok, reason } = await Promise.resolve()
-    .then(verifyStoredToken)
-    .catch(() => ({ ok: false, reason: "unreachable" }));
-  if (ok) {
+  let result;
+  try {
+    result = await verifyStoredToken();
+  } catch {
+    // a check that fails outright must not stop the scan that follows it
+    result = { ok: false, reason: CONNECTION_FAILURE_REASON.UNREACHABLE };
+  }
+
+  if (result.ok) {
     settings.delete(CONNECTION_CHECK_PENDING);
     return true;
   }
-  if (reason === "rejected") {
+  if (result.reason === CONNECTION_FAILURE_REASON.REJECTED) {
     settings.delete(CONNECTION_CHECK_PENDING);
     settings.set(IS_SPRINTO_APP_CONNECTED, false);
     return false;

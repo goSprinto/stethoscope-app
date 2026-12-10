@@ -29,7 +29,10 @@ import url from "url";
 import log from "./lib/logger";
 import initMenu from "./Menu";
 import config from "./config.json";
-import { MINIMUM_AUTOSCAN_INTERVAL_SECONDS } from "./constants";
+import {
+  MINIMUM_AUTOSCAN_INTERVAL_SECONDS,
+  CONNECTION_FAILURE_REASON,
+} from "./constants";
 // import settings from 'electron-settings'
 import Store from "electron-store";
 import initProtocols from "./lib/protocolHandlers";
@@ -43,7 +46,6 @@ import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
 import verifyConnection from "./lib/verifyConnection";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
-import { SETTINGS_KEYS } from "./lib/settingsKeys";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
   isAppPageUrl,
@@ -90,7 +92,7 @@ const env = process.env.STETHOSCOPE_ENV || "production";
 const findIcon = iconFinder(env);
 const IS_DEV = env === "development";
 const IS_TEST = !!process.argv.find((arg) => arg.includes("testMode"));
-const disableAutomaticScanning = settings.get(SETTINGS_KEYS.DISABLE_AUTOMATIC_SCANNING);
+const disableAutomaticScanning = settings.get("disableAutomaticScanning");
 
 let mainWindow;
 let tray;
@@ -222,9 +224,9 @@ const focusOrCreateWindow = (mainWindow) => {
 
 async function createWindow(show = true) {
   // used to show initial launch messages to user
-  if (!settings.has(SETTINGS_KEYS.USER_HAS_LAUNCHED_APP)) {
+  if (!settings.has("userHasLaunchedApp")) {
     isFirstLaunch = true;
-    settings.set(SETTINGS_KEYS.USER_HAS_LAUNCHED_APP, true);
+    settings.set("userHasLaunchedApp", true);
   }
   windowPrefs.show = show;
   // wait for process to load before hiding in dock, prevents the app
@@ -733,14 +735,18 @@ ipcMain.on("auth:logout", (event) => {
 // A token that can't be read counts as unreachable, so the check is retried
 // rather than signing the device out
 ipcMain.handle("auth:verifyStoredToken", async (event, savedBaseUrl) => {
+  const unreachable = {
+    ok: false,
+    reason: CONNECTION_FAILURE_REASON.UNREACHABLE,
+  };
   const apiBaseUrl = checkedBaseUrl(savedBaseUrl, "auth:verifyStoredToken");
-  if (!apiBaseUrl) return { ok: false, reason: "unreachable" };
+  if (!apiBaseUrl) return unreachable;
   let storedToken;
   try {
     storedToken = AuthService.getAccessToken();
   } catch (err) {
     log.error("auth:verifyStoredToken - could not read the saved token", err);
-    return { ok: false, reason: "unreachable" };
+    return unreachable;
   }
   return verifyConnection(
     (url, accessToken) => ApiService.getPolicy(url, accessToken),

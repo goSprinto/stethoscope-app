@@ -1,14 +1,14 @@
 import {
-  noteAppVersion,
+  updateLastRunAppVersion,
   checkConnectionAfterUpdate,
 } from "./connectionAfterUpdate";
-import { SETTINGS_KEYS } from "./settingsKeys";
+import { SETTINGS, CONNECTION_FAILURE_REASON } from "../constants";
 
 const {
   LAST_RUN_APP_VERSION,
   IS_SPRINTO_APP_CONNECTED,
   CONNECTION_CHECK_PENDING,
-} = SETTINGS_KEYS;
+} = SETTINGS;
 
 const PREVIOUS_APP_VERSION = "4.0.8";
 const CURRENT_APP_VERSION = "4.0.9";
@@ -34,10 +34,10 @@ const connectedAfterRunning = (lastRunAppVersion) =>
     [IS_SPRINTO_APP_CONNECTED]: true,
   });
 
-describe("noteAppVersion", () => {
+describe("updateLastRunAppVersion", () => {
   it("keeps a connected device connected when the version changes", () => {
     const settings = connectedAfterRunning(PREVIOUS_APP_VERSION);
-    noteAppVersion(settings, CURRENT_APP_VERSION);
+    updateLastRunAppVersion(settings, CURRENT_APP_VERSION);
     expect(settings.data[IS_SPRINTO_APP_CONNECTED]).toBe(true);
     expect(settings.data[LAST_RUN_APP_VERSION]).toBe(CURRENT_APP_VERSION);
     expect(settings.data[CONNECTION_CHECK_PENDING]).toBe(true);
@@ -45,13 +45,13 @@ describe("noteAppVersion", () => {
 
   it("asks for no check when the version is unchanged", () => {
     const settings = connectedAfterRunning(CURRENT_APP_VERSION);
-    noteAppVersion(settings, CURRENT_APP_VERSION);
+    updateLastRunAppVersion(settings, CURRENT_APP_VERSION);
     expect(settings.data[CONNECTION_CHECK_PENDING]).toBeUndefined();
   });
 
   it("asks for no check on a device that isn't connected", () => {
     const settings = memoryStore({ [LAST_RUN_APP_VERSION]: PREVIOUS_APP_VERSION });
-    noteAppVersion(settings, CURRENT_APP_VERSION);
+    updateLastRunAppVersion(settings, CURRENT_APP_VERSION);
     expect(settings.data[LAST_RUN_APP_VERSION]).toBe(CURRENT_APP_VERSION);
     expect(settings.data[CONNECTION_CHECK_PENDING]).toBeUndefined();
   });
@@ -60,7 +60,7 @@ describe("noteAppVersion", () => {
 describe("checkConnectionAfterUpdate", () => {
   const afterUpdate = () => {
     const settings = connectedAfterRunning(PREVIOUS_APP_VERSION);
-    noteAppVersion(settings, CURRENT_APP_VERSION);
+    updateLastRunAppVersion(settings, CURRENT_APP_VERSION);
     return settings;
   };
 
@@ -76,7 +76,7 @@ describe("checkConnectionAfterUpdate", () => {
 
   it("disconnects when Sprinto rejects the token", async () => {
     const settings = afterUpdate();
-    const verifyStoredToken = async () => ({ ok: false, reason: "rejected", status: 401 });
+    const verifyStoredToken = async () => ({ ok: false, reason: CONNECTION_FAILURE_REASON.REJECTED, status: 401 });
     await expect(checkConnectionAfterUpdate(settings, verifyStoredToken)).resolves.toBe(false);
     expect(settings.data[IS_SPRINTO_APP_CONNECTED]).toBe(false);
     expect(settings.data[CONNECTION_CHECK_PENDING]).toBeUndefined();
@@ -86,7 +86,7 @@ describe("checkConnectionAfterUpdate", () => {
     const settings = afterUpdate();
     const verifyStoredToken = jest
       .fn()
-      .mockResolvedValueOnce({ ok: false, reason: "unreachable" })
+      .mockResolvedValueOnce({ ok: false, reason: CONNECTION_FAILURE_REASON.UNREACHABLE })
       .mockResolvedValueOnce({ ok: true });
 
     await expect(checkConnectionAfterUpdate(settings, verifyStoredToken)).resolves.toBe(true);
