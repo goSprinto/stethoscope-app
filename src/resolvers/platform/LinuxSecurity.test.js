@@ -116,3 +116,85 @@ describe('Linux applications resolver', () => {
  })
 
 })
+
+describe('Linux screen lock resolvers', () => {
+  const fs = require('fs')
+  const path = require('path')
+  const LinuxDevice = require('./LinuxDevice').default
+  const FIXTURES = path.join(__dirname, '../../__tests__/fixtures/screen-lock/linux')
+  const read = (dir, name) => fs.readFileSync(path.join(FIXTURES, dir, name), 'utf8')
+  const scan = (dir) => ({
+    screen: {
+      session: read(dir, 'session.txt'),
+      screensaver: read(dir, 'screensaver.txt'),
+      lockdown: read(dir, 'lockdown.txt')
+    }
+  })
+
+  const DESKTOP_VARS = ['XDG_CURRENT_DESKTOP', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION']
+  const savedEnv = {}
+  const setDesktop = (dir) => {
+    Object.assign(process.env, JSON.parse(read(dir, 'env.json')))
+  }
+
+  beforeEach(() => {
+    DESKTOP_VARS.forEach((name) => {
+      savedEnv[name] = process.env[name]
+      delete process.env[name]
+    })
+  })
+
+  afterEach(() => {
+    DESKTOP_VARS.forEach((name) => {
+      if (savedEnv[name] === undefined) delete process.env[name]
+      else process.env[name] = savedEnv[name]
+    })
+  })
+
+  it('passes Ubuntu GNOME locking within the policy', async () => {
+    setDesktop('ubuntu-gnome')
+    kmd.mockResolvedValue(scan('ubuntu-gnome'))
+    expect(await LinuxDevice.screenLockDelay(null, {}, {})).toBe(300)
+    expect(await LinuxSecurity.screenLock(null, {}, {})).toBe(true)
+    expect(await LinuxSecurity.screenIdle(null, { screenIdle: '<=900' }, {})).toBe(true)
+    expect(await LinuxSecurity.screenIdle(null, { screenIdle: '<=120' }, {})).toBe(false)
+  })
+
+  it('passes Debian GNOME on idle-delay + lock-delay', async () => {
+    setDesktop('debian-gnome')
+    kmd.mockResolvedValue(scan('debian-gnome'))
+    expect(await LinuxDevice.screenLockDelay(null, {}, {})).toBe(630)
+    expect(await LinuxSecurity.screenIdle(null, { screenIdle: '<=900' }, {})).toBe(true)
+  })
+
+  it('fails idle "never" instead of reporting lock-delay alone', async () => {
+    setDesktop('gnome-idle-never')
+    kmd.mockResolvedValue(scan('gnome-idle-never'))
+    expect(await LinuxDevice.screenLockDelay(null, {}, {})).toBe(-1)
+    expect(await LinuxSecurity.screenLock(null, {}, {})).toBe(false)
+    expect(await LinuxSecurity.screenIdle(null, { screenIdle: '<=900' }, {})).toBe(false)
+  })
+
+  it('fails KDE that has GNOME defaults installed', async () => {
+    setDesktop('kde-gnome-defaults')
+    kmd.mockResolvedValue(scan('kde-gnome-defaults'))
+    expect(await LinuxDevice.screenLockDelay(null, {}, {})).toBe(-1)
+    expect(await LinuxSecurity.screenLock(null, {}, {})).toBe(false)
+    expect(await LinuxSecurity.screenIdle(null, { screenIdle: '<=900' }, {})).toBe(false)
+  })
+
+  it('fails, without throwing, when the script could not run', async () => {
+    setDesktop('ubuntu-gnome')
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    // compileAndRun returns `true` when a kmd script throws
+    kmd.mockResolvedValue(true)
+    expect(await LinuxDevice.screenLockDelay(null, {}, {})).toBe(-1)
+    expect(await LinuxSecurity.screenLock(null, {}, {})).toBe(false)
+
+    kmd.mockRejectedValue(new Error('boom'))
+    expect(await LinuxDevice.screenLockDelay(null, {}, {})).toBe(-1)
+    expect(await LinuxSecurity.screenLock(null, {}, {})).toBe(false)
+    expect(await LinuxSecurity.screenIdle(null, { screenIdle: '<=900' }, {})).toBe(false)
+    console.error.mockRestore()
+  })
+})

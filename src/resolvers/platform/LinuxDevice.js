@@ -1,4 +1,5 @@
 import kmd from '../../lib/kmd'
+import { linuxScreenLock } from '../../lib/screenLock/linux'
 import linuxFriendlyName from './LinuxDeviceName'
 import applicationRunningFilter from '../../lib/applicationRunningFilter'
 
@@ -19,16 +20,17 @@ export default {
     return volumes
   },
 
+  // seconds until the screen locks, -1 when it never locks, the desktop
+  // isn't GNOME, or nothing could be read. Never throws: an error here would
+  // fail the whole scan query.
   async screenLockDelay (root, args, context) {
-    const settings = await kmd('screen', context)
-
-    // idle-delay is the time for the session to become
-    // idle.
-    // lock-delay is time since the session becomes idle
-    // and the screensaver comes on.
-    const { lockDelay, idleDelay } = settings.screen
-    return parseInt(idleDelay, 10) + parseInt(lockDelay, 10)
-
+    try {
+      const settings = await kmd('screen', context)
+      return linuxScreenLock(settings && settings.screen, process.env).lockSeconds
+    } catch (e) {
+      console.error('linuxDevice:screenLockDelay', e)
+      return -1
+    }
   },
 
   async antivirus (root, args, context) {
