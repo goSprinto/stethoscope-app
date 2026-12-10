@@ -1,5 +1,5 @@
 import kmd from '../../lib/kmd'
-import { linuxScreenLock } from '../../lib/screenLock/linux'
+import { linuxScreenLock, sessionDesktop } from '../../lib/screenLock/linux'
 import linuxFriendlyName from './LinuxDeviceName'
 import applicationRunningFilter from '../../lib/applicationRunningFilter'
 
@@ -20,13 +20,20 @@ export default {
     return volumes
   },
 
-  // seconds until the screen locks, -1 when it never locks, the desktop
-  // isn't GNOME, or nothing could be read. Never throws: an error here would
-  // fail the whole scan query.
+  // seconds until the screen locks, -1 when it never locks, the desktop is
+  // unknown, or nothing could be read. Only the reader of the session's own
+  // desktop runs. Never throws: an error here would fail the whole scan query.
   async screenLockDelay (root, args, context) {
     try {
-      const settings = await kmd('screen', context)
-      return linuxScreenLock(settings && settings.screen, process.env).lockSeconds
+      const fromEnv = sessionDesktop(process.env)
+      let kind = fromEnv.kind
+      if (!fromEnv.desktop) {
+        const logind = await kmd('session-desktop', context)
+        kind = sessionDesktop({}, logind && logind.session && logind.session.desktop).kind
+      }
+      if (!kind) return -1
+      const settings = await kmd(`screen-lock/${kind}`, context)
+      return linuxScreenLock(kind, settings && settings.screen).lockSeconds
     } catch (e) {
       console.error('linuxDevice:screenLockDelay', e)
       return -1

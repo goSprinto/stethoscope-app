@@ -1,0 +1,19 @@
+org.mate.screensaver cycle-delay 10
+org.mate.screensaver embedded-keyboard-command ''
+org.mate.screensaver embedded-keyboard-enabled false
+org.mate.screensaver idle-activation-enabled false
+org.mate.screensaver lock-delay 2
+org.mate.screensaver lock-dialog-date-format 'locale'
+org.mate.screensaver lock-dialog-theme 'default'
+org.mate.screensaver lock-dialog-time-format 'locale'
+org.mate.screensaver lock-enabled true
+org.mate.screensaver logout-command ''
+org.mate.screensaver logout-delay 120
+org.mate.screensaver logout-enabled false
+org.mate.screensaver mode 'blank-only'
+org.mate.screensaver picture-filename '/usr/share/backgrounds/mate/desktop/Stripes.png'
+org.mate.screensaver power-management-delay 30
+org.mate.screensaver screensaver-arguments @a{ss} {}
+org.mate.screensaver status-message-enabled true
+org.mate.screensaver themes @as []
+org.mate.screensaver user-switch-enabled true

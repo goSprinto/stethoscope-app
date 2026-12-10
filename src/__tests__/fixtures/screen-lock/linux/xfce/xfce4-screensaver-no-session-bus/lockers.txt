@@ -1,0 +1,1 @@
+2385 /usr/local/bin/xfce4-screensaver 600

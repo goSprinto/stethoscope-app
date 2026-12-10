@@ -1,0 +1,27 @@
+org.cinnamon.desktop.screensaver allow-keyboard-shortcuts true
+org.cinnamon.desktop.screensaver allow-media-control true
+org.cinnamon.desktop.screensaver ask-for-away-message false
+org.cinnamon.desktop.screensaver custom-screensaver-command ''
+org.cinnamon.desktop.screensaver date-format '%A %B %-e'
+org.cinnamon.desktop.screensaver default-message ''
+org.cinnamon.desktop.screensaver embedded-keyboard-command ''
+org.cinnamon.desktop.screensaver embedded-keyboard-enabled false
+org.cinnamon.desktop.screensaver floating-widgets true
+org.cinnamon.desktop.screensaver font-date 'Ubuntu 24'
+org.cinnamon.desktop.screensaver font-message 'Ubuntu 14'
+org.cinnamon.desktop.screensaver font-time 'Ubuntu 64'
+org.cinnamon.desktop.screensaver idle-activation-enabled true
+org.cinnamon.desktop.screensaver layout-group -1
+org.cinnamon.desktop.screensaver lock-delay uint32 30
+org.cinnamon.desktop.screensaver lock-enabled false
+org.cinnamon.desktop.screensaver screensaver-name ''
+org.cinnamon.desktop.screensaver screensaver-webkit-theme ''
+org.cinnamon.desktop.screensaver show-album-art true
+org.cinnamon.desktop.screensaver show-clock true
+org.cinnamon.desktop.screensaver show-info-panel true
+org.cinnamon.desktop.screensaver show-notifications false
+org.cinnamon.desktop.screensaver status-message-enabled true
+org.cinnamon.desktop.screensaver time-format '%H:%M'
+org.cinnamon.desktop.screensaver use-custom-format false
+org.cinnamon.desktop.screensaver user-switch-enabled true
+org.cinnamon.desktop.screensaver xscreensaver-hack ''
