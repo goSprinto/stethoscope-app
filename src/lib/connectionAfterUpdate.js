@@ -18,7 +18,11 @@ export async function checkConnectionAfterUpdate(settings, verify) {
   const connected = settings.get("isSprintoAppConnected", false);
   if (!connected || !settings.get(PENDING, false)) return connected;
 
-  const { ok, reason } = await verify();
+  // a check that fails outright must not stop the scan that follows it
+  const { ok, reason } = await Promise.resolve().then(verify).catch(() => ({
+    ok: false,
+    reason: "unreachable",
+  }));
   if (ok) {
     settings.delete(PENDING);
     return true;

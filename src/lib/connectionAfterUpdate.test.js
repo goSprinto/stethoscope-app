@@ -85,6 +85,16 @@ describe("checkConnectionAfterUpdate", () => {
     expect(settings.data.connectionCheckPending).toBeUndefined();
   });
 
+  it("stays connected and checks again when the check itself fails", async () => {
+    const settings = afterUpdate();
+    const verify = async () => {
+      throw new Error("No handler registered for 'auth:verifyStoredToken'");
+    };
+    await expect(checkConnectionAfterUpdate(settings, verify)).resolves.toBe(true);
+    expect(settings.data.isSprintoAppConnected).toBe(true);
+    expect(settings.data.connectionCheckPending).toBe(true);
+  });
+
   it("doesn't call Sprinto when no check is pending", async () => {
     const verify = jest.fn();
     await expect(checkConnectionAfterUpdate(connectedOn("4.0.9"), verify)).resolves.toBe(true);
