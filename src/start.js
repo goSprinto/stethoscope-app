@@ -611,6 +611,9 @@ if (!gotTheLock) {
     setTimeout(() => {
       createWindow();
       initProtocols(mainWindow);
+      new AutoLauncher(app, app.name)
+        .syncLinuxEntry()
+        .catch((e) => log.error(`start:syncLinuxEntry - ${e.message}`));
 
       // override internal request origin to give express CORS policy something to check
       session.defaultSession.webRequest.onBeforeSendHeaders(
