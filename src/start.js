@@ -739,8 +739,10 @@ ipcMain.handle("auth:verifyStoredToken", async (event, savedBaseUrl) => {
     ok: false,
     reason: CONNECTION_FAILURE_REASON.UNREACHABLE,
   };
+
   const apiBaseUrl = checkedBaseUrl(savedBaseUrl, "auth:verifyStoredToken");
   if (!apiBaseUrl) return unreachable;
+
   let storedToken;
   try {
     storedToken = AuthService.getAccessToken();
@@ -748,6 +750,7 @@ ipcMain.handle("auth:verifyStoredToken", async (event, savedBaseUrl) => {
     log.error("auth:verifyStoredToken - could not read the saved token", err);
     return unreachable;
   }
+
   return verifyConnection(
     (url, accessToken) => ApiService.getPolicy(url, accessToken),
     apiBaseUrl,

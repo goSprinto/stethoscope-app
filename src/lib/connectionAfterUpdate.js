@@ -36,14 +36,15 @@ export async function checkConnectionAfterUpdate(settings, verifyStoredToken) {
     result = { ok: false, reason: CONNECTION_FAILURE_REASON.UNREACHABLE };
   }
 
-  if (result.ok) {
-    settings.delete(CONNECTION_CHECK_PENDING);
-    return true;
-  }
   if (result.reason === CONNECTION_FAILURE_REASON.REJECTED) {
     settings.delete(CONNECTION_CHECK_PENDING);
     settings.set(IS_SPRINTO_APP_CONNECTED, false);
     return false;
   }
+
+  if (result.ok) {
+    settings.delete(CONNECTION_CHECK_PENDING);
+  }
+
   return true;
 }
