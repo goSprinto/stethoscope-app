@@ -1,5 +1,6 @@
 import { spawn } from 'child_process'
 import net from 'net'
+import os from 'os'
 import path from 'path'
 import readline from 'readline'
 
@@ -15,7 +16,9 @@ const SCAN_POLL_MILLISECONDS = 1000
  * takes what it found, and tells it once the upload reached Sprinto so it can drop that batch.
  * A missing or failing sensor never stops the existing application report.
  */
-export const sensorSocketPath = (appDataFolder) => path.join(appDataFolder, 'SprintoAISensor', 'sensor.sock')
+// On Windows a named pipe per user, named as the sensor names it; elsewhere a socket in the user's settings folder.
+export const sensorSocketPath = (appDataFolder, platform = process.platform, userName) =>
+  platform === 'win32' ? `\\\\.\\pipe\\SprintoAISensor-${userName || os.userInfo().username}` : path.join(appDataFolder, 'SprintoAISensor', 'sensor.sock')
 
 const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
 
@@ -290,7 +293,7 @@ export function keepSensor (options) {
     }
 
     const startedAt = now()
-    const started = spawnSensor(binaryPath, ['run', ...(trustAnyCaller ? ['-trust-any-caller'] : [])], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const started = spawnSensor(binaryPath, ['run', ...(trustAnyCaller ? ['-trust-any-caller'] : [])], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     sensor = started
     const ended = (reason) => {
       if (sensor !== started) {

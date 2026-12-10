@@ -15,6 +15,7 @@ import {
   isRefusedToken,
   keepSensor,
   scanningSettings,
+  sensorSocketPath,
   syncSensorPolicies,
   uploadCortexEvents
 } from './aiSensor'
@@ -520,5 +521,16 @@ describe('keepSensor', () => {
 
     expect(timers[0].cleared).toBe(true)
     expect(spawnSensor).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('sensorSocketPath', () => {
+  // Fails when: Dr. Sprinto looks for the sensor at a path the Windows sensor never listens on.
+  it('names the same per-user pipe as the sensor on Windows', () => {
+    expect(sensorSocketPath('C:\\Users\\ana\\AppData\\Roaming', 'win32', 'ana')).toBe('\\\\.\\pipe\\SprintoAISensor-ana')
+  })
+
+  it('keeps the socket in the settings folder elsewhere', () => {
+    expect(sensorSocketPath('/Users/ana/Library/Application Support', 'darwin', 'ana')).toBe('/Users/ana/Library/Application Support/SprintoAISensor/sensor.sock')
   })
 })
