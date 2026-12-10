@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import vm from "vm";
 import execa from "kmd-script/node_modules/execa";
 import { compile, run, setKmdEnv } from "kmd-script/src";
 import { macScreenLock } from "./mac";
@@ -85,6 +86,69 @@ describe("darwin/screen-lock.sh", () => {
     expect([lang, js, flag]).toEqual(["-l", "JavaScript", "-e"]);
     expect(script).toContain('$("com.apple.screensaver")');
     expect(script).not.toContain("\\");
+  });
+
+  it("reads idleTime from the profile only when forced, otherwise from this Mac's own setting", async () => {
+    mockCommands(outputs());
+    await collect();
+    const script = execa.mock.calls.find(([c]) => c === "osascript")[1][3];
+
+    // run the JXA against a fake CFPreferences: the profile layer says 1800,
+    // any user layer 60, and only this Mac's own (ByHost) setting 600
+    const CURRENT_USER = {};
+    const CURRENT_HOST = {};
+    const evaluate = (forced) => {
+      const reads = [];
+      const $ = (s) => s;
+      $.kCFPreferencesCurrentUser = CURRENT_USER;
+      $.kCFPreferencesCurrentHost = CURRENT_HOST;
+      $.CFPreferencesAppValueIsForced = (key) => forced.includes(key);
+      $.CFPreferencesCopyAppValue = (key) => {
+        reads.push(["app", key]);
+        return forced.includes(key) ? 1800 : 60;
+      };
+      $.CFPreferencesCopyValue = (key, domain, user, host) => {
+        reads.push(["host", key]);
+        return user === CURRENT_USER && host === CURRENT_HOST ? 600 : null;
+      };
+      const ObjC = {
+        import: () => {},
+        castRefToObject: (v) => ({ isNil: () => v === null || v === undefined, v }),
+        deepUnwrap: (o) => o.v,
+      };
+      return { out: JSON.parse(vm.runInNewContext(script, { $, ObjC })), reads };
+    };
+
+    const forced = evaluate(["idleTime"]);
+    expect(forced.out.idleTime).toEqual({ value: 1800, forced: true });
+    expect(forced.reads).toContainEqual(["app", "idleTime"]);
+    expect(forced.reads).not.toContainEqual(["host", "idleTime"]);
+
+    const own = evaluate([]);
+    expect(own.out.idleTime).toEqual({ value: 600, forced: false });
+    expect(own.reads).toContainEqual(["host", "idleTime"]);
+    expect(own.reads).not.toContainEqual(["app", "idleTime"]);
+  });
+
+  it("loses only the sysadminctl fallback when perl fails", async () => {
+    const canned = outputs();
+    mockCommands({ ...canned, "/usr/bin/perl": new Error("ENOENT") });
+    const result = await collect();
+    expect(result.screen.sysadminctl).toBeUndefined();
+    expect(result.screen.helper).toBe(canned["/app/mac-screenlock-check/screenlock-check"]);
+    expect(result.screen.prefs).toBe(canned.osascript);
+    expect(result.screen.pmsetCustom).toBe(canned["pmset -g custom"]);
+    expect(macScreenLock(result.screen).lockSeconds).toBe(300);
+  });
+
+  it("fails rather than passes when the helper and perl both fail", async () => {
+    mockCommands({
+      ...outputs(),
+      "/app/mac-screenlock-check/screenlock-check": new Error("ENOENT"),
+      "/usr/bin/perl": new Error("ENOENT"),
+    });
+    const result = await collect();
+    expect(macScreenLock(result.screen).lockSeconds).toBe(-1);
   });
 
   it("keeps the other reads when one command fails", async () => {
