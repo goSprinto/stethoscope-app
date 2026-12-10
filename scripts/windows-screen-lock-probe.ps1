@@ -12,8 +12,10 @@
 # under Constrained Language Mode, as on WDAC/AppLocker-managed PCs.
 #
 # The "agent:" sections must stay in step with src/sources/win32/screen-lock.sh
-# and the Win32_Desktop query in src/lib/win32Batch.js. User and computer
-# names are left out on purpose: the output is meant to be posted on the PR.
+# and the Win32_Desktop query in src/lib/win32Batch.js. The output still
+# describes the PC's lock and power settings, so send it privately, not on the
+# PR (the repository is public). User and computer names and the profile path
+# are replaced, and the policy dumps keep only the values the check needs.
 
 $ErrorActionPreference = 'Continue'
 $script:out = @()
@@ -26,16 +28,35 @@ function Section($id, $label) {
   if ($label) { Add "# $label" }
 }
 
-function Exec($exe, [string[]]$argList) {
+# operators only: [regex] and most other .NET types are blocked under
+# Constrained Language Mode, so the names are escaped by hand. The profile
+# path goes first, since it contains the user name.
+function Scrub([string]$text) {
+  $names = @(@($env:USERPROFILE, '%USERPROFILE%'), @($env:COMPUTERNAME, '%COMPUTERNAME%'), @($env:USERDOMAIN, '%USERDOMAIN%'), @($env:USERNAME, '%USERNAME%'))
+  foreach ($pair in $names) {
+    if ($pair[0]) {
+      $pattern = $pair[0] -replace '([\\.\[\](){}^$|?*+])', '\$1'
+      $text = $text -ireplace $pattern, $pair[1]
+    }
+  }
+  $text
+}
+
+# $keep: a pattern for the reg value names to print; key lines always stay
+function Exec($exe, [string[]]$argList, $keep) {
   Add "`$ $exe $($argList -join ' ')"
   $text = & $exe @argList 2>&1 | Out-String
   Add "exit: $LASTEXITCODE"
-  Add $text.TrimEnd()
+  if ($keep) {
+    $lines = @($text -split "`r?`n" | Where-Object { $_ -match '^HKEY_' -or $_ -match $keep })
+    $text = $lines -join "`n"
+  }
+  Add (Scrub $text.TrimEnd())
 }
 
-function Run($id, $label, $exe, [string[]]$argList) {
+function Run($id, $label, $exe, [string[]]$argList, $keep) {
   Section $id $label
-  Exec $exe $argList
+  Exec $exe $argList $keep
 }
 
 function Cim($id, $label, $class, [string[]]$props) {
@@ -79,7 +100,7 @@ try {
   Add "rows: $($all.Count)"
   if ($desk) {
     Add "matched: $matched"
-    Add ($desk | Select-Object ScreenSaverActive, ScreenSaverSecure, ScreenSaverTimeout, ScreenSaverExecutable | Format-List | Out-String).TrimEnd()
+    Add (Scrub ($desk | Select-Object ScreenSaverActive, ScreenSaverSecure, ScreenSaverTimeout, ScreenSaverExecutable | Format-List | Out-String).TrimEnd())
   } else {
     Add 'matched: none'
   }
@@ -94,6 +115,7 @@ Run 'agent:lock.videoIdle' '' 'powercfg' @('/query', 'SCHEME_CURRENT', 'SUB_VIDE
 Run 'agent:lock.standbyIdle' '' 'powercfg' @('/query', 'SCHEME_CURRENT', 'SUB_SLEEP', 'STANDBYIDLE')
 Run 'agent:lock.consoleLock' '' 'powercfg' @('/qh', 'SCHEME_CURRENT', 'SUB_NONE', 'CONSOLELOCK')
 Run 'agent:lock.sleepStates' '' 'powercfg' @('/a')
+Run 'agent:lock.userDesktop' 'DelayLockInterval: "If you''ve been away, when should Windows require you to sign in again?"' 'reg' @('query', 'HKCU\Control Panel\Desktop') '^\s+(DelayLockInterval|ScreenSave|SCRNSAVE)'
 Run 'agent:lock.battery' 'laptop detection' 'reg' @('query', 'HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\PNP0C0A')
 
 # --- extra reads to check the logic ----------------------------------------
@@ -102,16 +124,11 @@ Run 'extra.consoleLockQuery' 'same setting without /qh: empty where it is hidden
 Run 'extra.hibernateIdle' '' 'powercfg' @('/query', 'SCHEME_CURRENT', 'SUB_SLEEP', 'HIBERNATEIDLE')
 Run 'extra.activeScheme' '' 'powercfg' @('/getactivescheme')
 
-Section 'extra.userDesktop' 'the user''s screen saver values, and DelayLockInterval ("If you''ve been away, when should Windows require you to sign in again?")'
-foreach ($name in @('ScreenSaveActive', 'ScreenSaverIsSecure', 'ScreenSaveTimeOut', 'SCRNSAVE.EXE', 'DelayLockInterval')) {
-  Exec 'reg' @('query', 'HKCU\Control Panel\Desktop', '/v', $name)
-}
-
-Run 'extra.systemPolicy' 'AllowDomainDelayLock and other logon policies' 'reg' @('query', 'HKLM\SOFTWARE\Policies\Microsoft\Windows\System')
-Run 'extra.mdmDeviceLock' 'Intune DeviceLock CSP, e.g. MaxInactivityTimeDeviceLock' 'reg' @('query', 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\DeviceLock')
-Run 'extra.mdmSecurityOptions' 'Intune LocalPoliciesSecurityOptions CSP' 'reg' @('query', 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\LocalPoliciesSecurityOptions')
-Run 'extra.mdmPower' 'Intune Power CSP' 'reg' @('query', 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Power')
-Run 'extra.easPolicies' 'Exchange ActiveSync device policies' 'reg' @('query', 'HKLM\SYSTEM\CurrentControlSet\Control\EAS\Policies', '/s')
+Run 'extra.systemPolicy' 'AllowDomainDelayLock, which lets users pick the delay' 'reg' @('query', 'HKLM\SOFTWARE\Policies\Microsoft\Windows\System') '^\s+(AllowDomainDelayLock|InactivityTimeoutSecs)\s'
+Run 'extra.mdmDeviceLock' 'Intune DeviceLock CSP, e.g. MaxInactivityTimeDeviceLock' 'reg' @('query', 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\DeviceLock') '^\s+(MaxInactivityTimeDeviceLock|DevicePasswordEnabled)\s'
+Run 'extra.mdmSecurityOptions' 'Intune LocalPoliciesSecurityOptions CSP' 'reg' @('query', 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\LocalPoliciesSecurityOptions') '^\s+InteractiveLogon_MachineInactivityLimit\s'
+Run 'extra.mdmPower' 'Intune Power CSP' 'reg' @('query', 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Power') '^\s+\w+\s+REG_DWORD'
+Run 'extra.easPolicies' 'Exchange ActiveSync device policies' 'reg' @('query', 'HKLM\SYSTEM\CurrentControlSet\Control\EAS\Policies', '/s') '^\s+\S*(Inactivity|Password)\S*\s'
 
 # --- write it out -----------------------------------------------------------
 
@@ -119,4 +136,4 @@ $file = Join-Path $env:TEMP 'screen-lock-probe.txt'
 $script:out | Out-File -FilePath $file -Encoding utf8
 $script:out
 ''
-"Saved to $file. Please attach that file to the PR, or paste its contents."
+"Saved to $file. Please send that file privately (a direct message, not the PR, which is public)."
