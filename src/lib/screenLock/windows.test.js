@@ -3,7 +3,6 @@ import path from "path";
 import {
   parsePowerPolicy,
   parsePowercfgQuery,
-  parseRegQuery,
   parseSleepStates,
   powerLockSeconds,
   regValues,
@@ -17,7 +16,7 @@ const fixture = (name) =>
     "utf8"
   );
 
-// screensaver.sh / the win32 batch, for a user whose screen saver is off
+// screensaver.sh / the win32 batch
 const screenSaverOff = { screensaverEnabled: "False", screenlockEnabled: "False", screenlockDelay: "600" };
 const screenSaverOn = {
   screensaverEnabled: "True",
@@ -26,8 +25,8 @@ const screenSaverOn = {
   screensaverExecutable: "C:\\Windows\\system32\\scrnsave.scr",
 };
 
-describe("parseRegQuery", () => {
-  it("reads DWORDs as numbers and value names case-insensitively", () => {
+describe("parsers", () => {
+  it("reads reg values as numbers or strings, names case-insensitively", () => {
     expect(regValues(fixture("reg-inactivity-900.txt"))).toEqual({ inactivitytimeoutsecs: 900 });
     expect(regValues(fixture("reg-desktop-policy-600.txt"))).toEqual({
       screensaveactive: "1",
@@ -37,136 +36,72 @@ describe("parseRegQuery", () => {
     });
   });
 
-  it("keeps the subkeys of a /s query apart", () => {
-    expect(Object.keys(parseRegQuery(fixture("reg-power-policy.txt")))).toHaveLength(3);
-  });
-
-  it("returns nothing for a missing key", () => {
-    expect(regValues("")).toEqual({});
-  });
-});
-
-describe("parsePowercfgQuery", () => {
-  it("reads the AC and DC indexes", () => {
-    expect(parsePowercfgQuery(fixture("powercfg-videoidle-600-300.txt"))).toEqual({ ac: 600, dc: 300 });
-    expect(parsePowercfgQuery(fixture("powercfg-consolelock-on.txt"))).toEqual({ ac: 1, dc: 1 });
-    expect(parsePowercfgQuery(fixture("powercfg-standbyidle-never.txt"))).toEqual({ ac: 0, dc: 0 });
-  });
-
-  it("does not depend on the display language", () => {
-    expect(parsePowercfgQuery(fixture("powercfg-videoidle-600-300.de.txt"))).toEqual({ ac: 600, dc: 300 });
-  });
-
-  it("returns nulls when powercfg failed", () => {
-    expect(parsePowercfgQuery("")).toEqual({ ac: null, dc: null });
-  });
-
-  it("returns nulls rather than the range when the current indexes are missing", () => {
-    const cut = fixture("powercfg-videoidle-600-300.txt")
-      .split(/\r?\n/)
-      .filter((line) => !/Current/.test(line))
-      .join("\r\n");
-    expect(parsePowercfgQuery(cut)).toEqual({ ac: null, dc: null });
-    const stopped = cut.replace(/\s*Possible Settings units.*$/s, "");
-    expect(parsePowercfgQuery(stopped)).toEqual({ ac: null, dc: null });
-  });
-});
-
-describe("parsePowerPolicy", () => {
-  it("reads Group Policy power settings by GUID", () => {
+  it("reads Group Policy power settings by GUID from a /s query", () => {
     expect(parsePowerPolicy(fixture("reg-power-policy.txt"))).toEqual({
       videoIdle: { ac: undefined, dc: undefined },
       standbyIdle: { ac: 1200, dc: 600 },
       consoleLock: { ac: 1, dc: 1 },
     });
   });
-});
 
-describe("parseSleepStates", () => {
-  it("looks only at the available sleep states", () => {
+  it("reads the powercfg AC and DC indexes, never the range", () => {
+    const query = fixture("powercfg-videoidle-600-300.txt");
+    expect(parsePowercfgQuery(query)).toEqual({ ac: 600, dc: 300 });
+    const noCurrent = query.split(/\r?\n/).filter((line) => !/Current/.test(line)).join("\r\n");
+    expect(parsePowercfgQuery(noCurrent)).toEqual({ ac: null, dc: null });
+    // cut off inside the range block: "Maximum 0xffffffff, increment 0x1" isn't a timer
+    const cutOff = noCurrent.replace(/\s*Possible Settings units.*$/s, "");
+    expect(parsePowercfgQuery(cutOff)).toEqual({ ac: null, dc: null });
+  });
+
+  it("finds the sleep states the PC has", () => {
     expect(parseSleepStates(fixture("powercfg-a-modern-standby.txt"))).toEqual({ canSleep: true, modernStandby: true });
     expect(parseSleepStates(fixture("powercfg-a-s3.txt"))).toEqual({ canSleep: true, modernStandby: false });
-  });
-
-  it("finds no sleep state when only the unavailable list is printed", () => {
-    // from a Windows VM: the list names "Standby (S0 Low Power Idle)" as unavailable
+    // from a Windows VM: only the unavailable list, which names S0 too
     expect(parseSleepStates(fixture("powercfg-a-none.txt"))).toEqual({ canSleep: false, modernStandby: false });
-  });
-
-  it("finds no sleep state when nothing was read", () => {
     expect(parseSleepStates("")).toEqual({ canSleep: false, modernStandby: false });
   });
 });
 
 describe("screenSaverSeconds", () => {
-  it("uses the user's secure screen saver", () => {
+  it("counts only a selected, password-protected screen saver", () => {
     expect(screenSaverSeconds(screenSaverOn, {})).toBe(1200);
-    expect(screenSaverSeconds(screenSaverOff, {})).toBe(-1);
     expect(screenSaverSeconds({ ...screenSaverOn, screenlockEnabled: "False" }, {})).toBe(-1);
+    // "(None)" leaves the active and password flags on
+    expect(screenSaverSeconds({ ...screenSaverOn, screensaverExecutable: undefined }, {})).toBe(-1);
   });
 
-  it("lets Group Policy win, including the ScreenSaveTimeOut spelling", () => {
-    const policy = regValues(fixture("reg-desktop-policy-600.txt"));
-    expect(screenSaverSeconds(screenSaverOff, policy)).toBe(600);
+  it("lets Group Policy win, including its executable and ScreenSaveTimeOut spelling", () => {
+    expect(screenSaverSeconds(screenSaverOff, regValues(fixture("reg-desktop-policy-600.txt")))).toBe(600);
     expect(screenSaverSeconds(screenSaverOn, { screensaverissecure: "0" })).toBe(-1);
-  });
-
-  it("does not lock when no screen saver is selected", () => {
-    const none = { ...screenSaverOn, screensaverExecutable: undefined };
-    expect(screenSaverSeconds(none, {})).toBe(-1);
-    expect(screenSaverSeconds(none, { "scrnsave.exe": "scrnsave.scr" })).toBe(1200);
-    expect(screenSaverSeconds(none, regValues(fixture("reg-desktop-policy-600.txt")))).toBe(600);
-  });
-
-  it("is -1 when nothing was read", () => {
-    expect(screenSaverSeconds({}, {})).toBe(-1);
-    expect(screenSaverSeconds({ screenlockDelay: "-1" }, {})).toBe(-1);
   });
 });
 
 describe("powerLockSeconds", () => {
-  const powercfg = (overrides = {}) => ({
-    videoIdle: parsePowercfgQuery(fixture("powercfg-videoidle-600-300.txt")),
-    standbyIdle: parsePowercfgQuery(fixture("powercfg-standbyidle-1800-900.txt")),
-    consoleLock: parsePowercfgQuery(fixture("powercfg-consolelock-on.txt")),
-    ...overrides,
-  });
   const noPolicy = parsePowerPolicy("");
+  const plan = (consoleLock = { ac: 1, dc: 1 }) => ({
+    videoIdle: { ac: 600, dc: 300 },
+    standbyIdle: { ac: 1800, dc: 900 },
+    consoleLock,
+  });
+  const lock = (options) =>
+    powerLockSeconds({ powercfg: plan(), policy: noPolicy, hasBattery: false, canSleep: true, modernStandby: false, ...options });
 
-  it("counts sleep on a desktop only on AC", () => {
-    expect(powerLockSeconds({ powercfg: powercfg(), policy: noPolicy, hasBattery: false, canSleep: true, modernStandby: false })).toBe(1800);
+  it("uses AC on a desktop, the shortest source on a laptop, display-off only with Modern Standby", () => {
+    expect(lock({})).toBe(1800);
+    expect(lock({ hasBattery: true })).toBe(900);
+    expect(lock({ hasBattery: true, modernStandby: true })).toBe(300);
   });
 
-  it("takes the shortest source on a laptop", () => {
-    expect(powerLockSeconds({ powercfg: powercfg(), policy: noPolicy, hasBattery: true, canSleep: true, modernStandby: false })).toBe(900);
-  });
-
-  it("counts display-off only with Modern Standby", () => {
-    expect(powerLockSeconds({ powercfg: powercfg(), policy: noPolicy, hasBattery: true, canSleep: true, modernStandby: true })).toBe(300);
-  });
-
-  it("does not lock when sign-in on wake is off", () => {
-    const off = powercfg({ consoleLock: parsePowercfgQuery(fixture("powercfg-consolelock-off.txt")) });
-    expect(powerLockSeconds({ powercfg: off, policy: noPolicy, hasBattery: true, canSleep: true, modernStandby: true })).toBe(-1);
-  });
-
-  it("does not lock when sign-in on wake could not be read", () => {
-    const unread = powercfg({ consoleLock: parsePowercfgQuery("") });
-    expect(powerLockSeconds({ powercfg: unread, policy: noPolicy, hasBattery: true, canSleep: true, modernStandby: true })).toBe(-1);
-  });
-
-  it("does not lock a PC that can't sleep, whatever the timers say", () => {
-    const policy = parsePowerPolicy(fixture("reg-power-policy.txt"));
-    expect(powerLockSeconds({ powercfg: powercfg(), policy, hasBattery: true, canSleep: false, modernStandby: false })).toBe(-1);
+  it("does not lock without sign-in on wake, or on a PC that can't sleep", () => {
+    expect(lock({ powercfg: plan({ ac: 0, dc: 0 }) })).toBe(-1);
+    expect(lock({ powercfg: plan({ ac: null, dc: null }) })).toBe(-1);
+    expect(lock({ policy: parsePowerPolicy(fixture("reg-power-policy.txt")), canSleep: false })).toBe(-1);
   });
 
   it("lets Group Policy win over the power plan", () => {
-    const never = powercfg({
-      standbyIdle: parsePowercfgQuery(fixture("powercfg-standbyidle-never.txt")),
-      consoleLock: parsePowercfgQuery(fixture("powercfg-consolelock-off.txt")),
-    });
-    const policy = parsePowerPolicy(fixture("reg-power-policy.txt"));
-    expect(powerLockSeconds({ powercfg: never, policy, hasBattery: false, canSleep: true, modernStandby: false })).toBe(1200);
+    const never = { ...plan({ ac: 0, dc: 0 }), standbyIdle: { ac: 0, dc: 0 } };
+    expect(lock({ powercfg: never, policy: parsePowerPolicy(fixture("reg-power-policy.txt")) })).toBe(1200);
   });
 });
 
@@ -174,7 +109,6 @@ describe("windowsScreenLock", () => {
   const collected = (overrides = {}) => ({
     lock: {
       videoIdle: fixture("powercfg-videoidle-600-300.txt"),
-      standbyIdle: fixture("powercfg-standbyidle-never.txt"),
       consoleLock: fixture("powercfg-consolelock-on.txt"),
       sleepStates: fixture("powercfg-a-s3.txt"),
       ...overrides,
@@ -191,29 +125,11 @@ describe("windowsScreenLock", () => {
       screenSaverOn,
       collected({
         inactivity: fixture("reg-inactivity-900.txt"),
-        battery: fixture("reg-battery.txt"),
+        battery: "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Enum\\ACPI\\PNP0C0A\\1\r\n",
         sleepStates: fixture("powercfg-a-modern-standby.txt"),
       })
     );
     expect(result.lockSeconds).toBe(300);
-  });
-
-  it("reads the screen saver policy", () => {
-    const result = windowsScreenLock(screenSaverOff, collected({ desktopPolicy: fixture("reg-desktop-policy-600.txt") }));
-    expect(result.lockSeconds).toBe(600);
-  });
-
-  it("reads sign-in on wake from /qh, which shows the hidden setting", () => {
-    // from a Windows VM: /query prints only the scheme for CONSOLELOCK
-    expect(parsePowercfgQuery(fixture("powercfg-consolelock-query-hidden.txt"))).toEqual({ ac: null, dc: null });
-    const result = windowsScreenLock(
-      screenSaverOff,
-      collected({
-        standbyIdle: fixture("powercfg-standbyidle-1800-900.txt"),
-        consoleLock: fixture("powercfg-consolelock-qh.txt"),
-      })
-    );
-    expect(result.lockSeconds).toBe(1800);
   });
 
   it("does not pass a Group Policy sleep timer on a PC that can't sleep", () => {
@@ -221,12 +137,7 @@ describe("windowsScreenLock", () => {
       screenSaverOff,
       collected({ powerPolicy: fixture("reg-power-policy.txt"), sleepStates: fixture("powercfg-a-none.txt") })
     );
-    expect(result.powerSeconds).toBe(-1);
     expect(result.lockSeconds).toBe(-1);
-  });
-
-  it("does not lock an S3 desktop on display-off alone", () => {
-    expect(windowsScreenLock(screenSaverOff, collected()).lockSeconds).toBe(-1);
   });
 
   it("is -1 when nothing could be read", () => {

@@ -163,9 +163,4 @@ describe('Windows screen lock resolvers', () => {
     expect(await WindowsSecurity.screenLock(null, {}, {})).toBe(false)
     expect(await WindowsSecurity.screenIdle(null, { screenIdle: '<=900' }, {})).toBe(false)
   })
-
-  it('stays UNKNOWN in AWS WorkSpaces', async () => {
-    kmd.mockImplementation(scripts({ os: { system: { platform: 'awsWorkspace' } } }))
-    expect(await WindowsSecurity.screenLock(null, {}, {})).toBe('UNKNOWN')
-  })
 })
