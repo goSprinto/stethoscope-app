@@ -14,6 +14,23 @@ yarn build:windows
 
 The build process copies assets from the `public/` directory into `build/` via `react-scripts`, `electron-builder` picks up assets from the `build/` directory to bundle into native applications.
 
+## The AI sensor
+
+The app does not carry the AI sensor. It downloads it when Sprinto asks for it, which Sprinto does for a connected device whose org is on the AI Security plan (`settings.aiSensor.version` beside the policy). When the org has also turned on app discovery (`settings.installedAppDiscovery`), the sensor lists the apps on the device and the app reports their names to Sprinto after every scan.
+
+Sprinto names a version and nothing else. The app builds the address itself from `SENSOR_RELEASE_URL` in `src/lib/aiSensorDownload.js`, and runs a sensor only after these checks, on download and again before every start:
+
+1. The release manifest is signed by one of `SPRINTO_RELEASE_KEYS`, and is for the version Sprinto named.
+2. The sensor's size and SHA-256 are the ones in the manifest.
+
+The app does not ask the operating system who signed the sensor. The release key is the proof, and it works the same on macOS, Windows and Linux.
+
+A release is made in the sensor's repository with `go run scripts/release.go` and uploaded as `<SENSOR_RELEASE_URL>/<version>/`. A binary that is signed for the operating system is signed before the manifest is, since the manifest holds the binary's hash. The sensor lands in `ai-sensor/<version>/` of the app's user data folder, and an older release is removed once a newer one is in place.
+
+The sensor runs only while the device is connected. It is stopped and its folder deleted when Sprinto no longer names a version, when the user disconnects, and when Sprinto refuses the device's token. It stops by itself when the app is gone, after a crash too.
+
+A development run (`yarn start`) may set `SPRINTO_AI_SENSOR_RELEASE_URL` and `SPRINTO_AI_SENSOR_RELEASE_KEY` to test against a local release folder, or `SPRINTO_AI_SENSOR_PATH` to run a build directly. A packaged app ignores all three, whatever its environment says.
+
 ## Signing and Notarizing Builds (Mac)
 
 By default, Stethoscope builds will **not** notarize your application. If you would like notarized builds, follow the instructions below:
