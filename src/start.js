@@ -555,13 +555,21 @@ function showSignInNeeded(signInNeeded) {
 let signInNotification = null;
 
 function showSignInNotification(body) {
-  if (!Notification.isSupported()) return;
+  if (!Notification.isSupported()) {
+    log.warn("sign-in notification: not supported on this system");
+    return;
+  }
   signInNotification = new Notification({
     title: `${app.name} isn't reporting to Sprinto`,
     body,
   });
   signInNotification.on("click", () => {
     mainWindow = focusOrCreateWindow(mainWindow);
+  });
+  // the OS can refuse silently (notifications turned off, or an unsigned
+  // build on macOS); without this the log can't tell it from never sent
+  signInNotification.on("failed", (event, error) => {
+    log.warn(`sign-in notification: refused by the OS: ${error}`);
   });
   signInNotification.show();
 }
