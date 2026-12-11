@@ -16,6 +16,10 @@ export default class AuthService {
     return safeStorage.decryptString(Buffer.from(accessToken, "latin1"));
   }
 
+  static hasAccessToken() {
+    return authData.has(key);
+  }
+
   static storeAccessToken(token) {
     const buffer = safeStorage.encryptString(token);
     authData.set(key, buffer.toString("latin1"));

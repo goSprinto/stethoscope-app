@@ -42,6 +42,7 @@ import updateInit from "./updater";
 import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
 import verifyConnection from "./lib/verifyConnection";
+import verifyStoredToken from "./lib/verifyStoredToken";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
@@ -727,6 +728,17 @@ ipcMain.on("auth:logout", (event) => {
     log.error("auth:logout crash", err);
   }
 });
+
+// checks the saved token with Sprinto after an app update; never rejects
+ipcMain.handle("auth:verifyStoredToken", (event, savedBaseUrl) =>
+  verifyStoredToken({
+    apiBaseUrl: checkedBaseUrl(savedBaseUrl, "auth:verifyStoredToken"),
+    hasToken: () => AuthService.hasAccessToken(),
+    readToken: () => AuthService.getAccessToken(),
+    getPolicy: (url, accessToken) => ApiService.getPolicy(url, accessToken),
+    log,
+  })
+);
 
 // External API calls
 // `handle`, not `on`: this makes a network request, and a sendSync caller

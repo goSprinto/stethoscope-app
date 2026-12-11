@@ -9,7 +9,7 @@ import openSocket from "socket.io-client";
 import { sprintoApiBaseUrl, storedBaseUrlAction } from "./lib/originCheck";
 import moment from "moment";
 import classNames from "classnames";
-import { HOST } from "./constants";
+import { HOST, SETTINGS } from "./constants";
 import appConfig from "./config.json";
 import pkg from "../package.json";
 import ErrorMessage from "./ErrorMessage";
@@ -17,6 +17,10 @@ import yaml from "js-yaml";
 import "./App.css";
 import ConnectToSprintoApp from "./components/ConnectToSprintoApp";
 import OfflineSprintoApp from "./components/OfflineSprintoApp";
+import {
+  updateLastRunAppVersion,
+  checkConnectionAfterUpdate,
+} from "./lib/connectionAfterUpdate";
 const socket = openSocket(HOST);
 
 // CRA doesn't like importing native node modules
@@ -77,16 +81,11 @@ class App extends Component {
   };
 
   async componentDidMount() {
+    const currentAppVersion = pkg.version;
     // append app version to title
-    document.querySelector("title").textContent += ` (v${pkg.version})`;
+    document.querySelector("title").textContent += ` (v${currentAppVersion})`;
 
-    // check latest appversion here
-    const latestAppVersion = await settings.get("drSprintoAppVersion");
-
-    if (latestAppVersion !== pkg.version) {
-      await settings.set("drSprintoAppVersion", pkg.version);
-      await settings.set("isSprintoAppConnected", false);
-    }
+    updateLastRunAppVersion(settings, currentAppVersion);
 
     const deviceLogLastReportedOnTS = await settings.get(
       "deviceLogLastReportedOn"
@@ -410,8 +409,16 @@ class App extends Component {
           let policy = null;
           let policyLastSyncedOn = this.state.policyLastSyncedOn;
           // Fetch the latest policy from the API directly
-          if (this.state.isSprintoAppConnected) {
-            const baseUrl = settings.get("sprintoAPPBaseUrl");
+          const baseUrl = settings.get(SETTINGS.SPRINTO_APP_BASE_URL);
+          const isStillConnected =
+            this.state.isSprintoAppConnected &&
+            (await checkConnectionAfterUpdate(settings, () =>
+              ipcRenderer.invoke("auth:verifyStoredToken", baseUrl)
+            ));
+          if (isStillConnected !== this.state.isSprintoAppConnected) {
+            this.setState({ isSprintoAppConnected: false });
+          }
+          if (isStillConnected) {
             policy = await ipcRenderer.invoke("api:getPolicy", baseUrl);
             if (policy) {
               policyLastSyncedOn = new Date();
