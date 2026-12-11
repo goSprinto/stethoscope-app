@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import shell from 'shelljs'
 
 const FIXTURES = path.join(__dirname, '..', '__tests__', 'fixtures', 'readers')
 
@@ -23,7 +24,9 @@ export const fakeShell = (outputs) => (shellStr) => {
   if (key === undefined) throw notFound(line.split(/\s+/)[0])
   const output = outputs[key]
   if (output instanceof Error) throw output
-  // execa strips one final newline from stdout
+  // kmd runs commands shelljs has (cat, ls, ...) through shelljs, which keeps
+  // the output as is; execa, which runs the rest, strips one final newline
+  if (typeof shell[line.split(/\s+/)[0]] === 'function') return String(output)
   return String(output).replace(/\r?\n$/, '')
 }
 

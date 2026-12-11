@@ -125,6 +125,26 @@ describe('a Linux scan with a missing command', () => {
     ])
   })
 
+  it('reads Debian and Kali versions without the newline or closing quote', async () => {
+    const debian = {
+      ...FEDORA,
+      'cat /etc/os-release': fixture('linux/os-release-debian-12.txt'),
+      // as shelljs `cat` returns it, with the file's final newline
+      'cat /etc/debian_version': '12.15\n'
+    }
+    mockShell.run = fakeShell(debian)
+    const onDebian = await scanAsApp(request)
+    expect(onDebian.data.device).toMatchObject({ distroName: 'debian', osVersion: '12.15.0' })
+
+    const kali = fixture('linux/os-release-kali.txt')
+    mockShell.run = fakeShell({ ...debian, 'cat /etc/os-release': kali })
+    expect((await scanAsApp(request)).data.device).toMatchObject({ distroName: 'kali', osVersion: '2026.4.0' })
+
+    // a quoted ID, as RHEL and Rocky write it
+    mockShell.run = fakeShell({ ...debian, 'cat /etc/os-release': kali.replace('\nID=kali\n', '\nID="kali"\n') })
+    expect((await scanAsApp(request)).data.device.distroName).toBe('kali')
+  })
+
   it('fails the OS check on Manjaro when lsb_release, its only version source, is missing', async () => {
     const manjaro = { ...FEDORA, 'cat /etc/os-release': fixture('linux/os-release-manjaro.txt') }
     mockShell.run = fakeShell(manjaro)

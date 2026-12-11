@@ -9,15 +9,16 @@ extract NAME="(.*)"\n
 save system.platform
 
 load output
-extract \nID="*(.*)"*\n
+# values may be quoted (ID="rhel"); the quote is not part of the value
+extract \nID="*([^"\n]*)"*\n
 save system.distroId
 
 load output
-extract \nID_LIKE="*(.*)"*\n
+extract \nID_LIKE="*([^"\n]*)"*\n
 save system.distroIdLike
 
 load output
-extract \nVERSION="([^\s]+)
+extract \nVERSION="([^\s"]+)
 save system.version
 remove output
 
@@ -34,6 +35,8 @@ save system.lsb_version
 remove output
 
 tryExec cat /etc/debian_version
+# the file ends in a newline, which made the version "12.15\n.0"
+trim
 save output
 save system.debian_version
 remove output
