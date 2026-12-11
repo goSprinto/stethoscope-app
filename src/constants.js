@@ -50,6 +50,18 @@ const CONNECTION_FAILURE_REASON = Object.freeze({
   UNREACHABLE: "unreachable",
 });
 
+// why a reading could not be read; shown in the app next to the check
+const READ_FAILURE_REASON = Object.freeze({
+  // the command is not installed
+  NOT_FOUND: "not found",
+  TIMED_OUT: "timed out",
+  FAILED: "failed",
+  // the check threw, so there is no command to name
+  NOT_CHECKED: "could not be checked",
+  // the commands ran but the value was not in their output
+  NO_VALUE: "no value in the output",
+});
+
 // Application states
 const VALID = "VALID";
 const INVALID_INSTALL_STATE = "INVALID_INSTALL_STATE";
@@ -85,4 +97,5 @@ export {
   SUGGESTED_UPGRADE,
   SETTINGS,
   CONNECTION_FAILURE_REASON,
+  READ_FAILURE_REASON,
 };

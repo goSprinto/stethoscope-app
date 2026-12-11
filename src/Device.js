@@ -22,6 +22,7 @@ import FedoraLinuxOSIcon from "./icons/FedoraLinuxOSIcon";
 import Button from "./components/Button";
 import ButtonLink from "./components/ButtonLink";
 import LaptopIcon from "./icons/LaptopIcon";
+import UnreadableReadings from "./components/UnreadableReadings";
 
 const WelcomeMessage = ({ name, showWelcomeDescription, showDescription }) => {
   return (
@@ -455,6 +456,7 @@ class Device extends Component {
             lastScanDuration={this.props.lastScanDuration}
             platformName={device.platformName}
           />
+          <UnreadableReadings readings={this.props.unreadable} />
           {actions.length > 0 ? (
             <div className="grid gap-2 grid-cols-2 grid-rows-3 mt-8">
               {actions}

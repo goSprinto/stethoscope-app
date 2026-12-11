@@ -1,0 +1,8 @@
+
+
+UUID    : 4C4C4544-0042-3510-8052-B4C04F4E4D32
+Vendor  : Dell Inc.
+Version : Latitude 7440
+
+
+

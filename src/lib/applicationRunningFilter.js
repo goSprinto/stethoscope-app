@@ -5,7 +5,7 @@ import applicationPlatformFilter from './applicationPlatformFilter'
 // elements that are currently running
 export default async function applicationRunningFilter (applications = [], context, platform, version) {
   // All running process. May have multiple copies of same app running
-  const processList = (await kmd('process-list', context)).processList
+  const processList = (await kmd('process-list', context))?.processList || []
   // Get the unique running apps
   const runningApps = new Set(processList.map(proc => proc.appName))
 

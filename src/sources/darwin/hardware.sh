@@ -1,5 +1,5 @@
 #!/usr/bin/env kmd
-exec system_profiler SPHardwareDataType
+tryExec system_profiler SPHardwareDataType
 save line
 defaultTo
 trim

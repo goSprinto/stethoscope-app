@@ -14,7 +14,7 @@ export default {
 
   async diskEncryption (root, args, context) {
     const result = await kmd('encryption', context)
-    return result.disks.encryption === 'true'
+    return result?.disks?.encryption === 'true'
   },
 
   async remoteLogin (root, args, context) {
@@ -25,9 +25,9 @@ export default {
   async automaticUpdates (root, args, context) {
     const device = await kmd('os', context)
 
-    if (device.system.platform.toLowerCase().trim() === 'ubuntu') {
+    if (String(device?.system?.platform || '').toLowerCase().trim() === 'ubuntu') {
       const settings = await kmd('ubuntu/critical-updates', context)
-      if (settings.updates) {
+      if (settings?.updates) {
         return settings.updates.criticalUpdateInstall === '1'
       }
     }
@@ -47,7 +47,7 @@ export default {
 
   async applications (root, appsToValidate, context) {
 
-    const foundApps = (await kmd('apps', context)).apps
+    const foundApps = (await kmd('apps', context))?.apps || []
 
     return appsToValidate.map(({
       exactMatch = false,

@@ -1,0 +1,4 @@
+org.gnome.desktop.screensaver lock-delay uint32 0
+org.gnome.desktop.screensaver lock-enabled true
+org.gnome.desktop.screensaver logout-delay uint32 7200
+org.gnome.desktop.screensaver idle-activation-enabled true

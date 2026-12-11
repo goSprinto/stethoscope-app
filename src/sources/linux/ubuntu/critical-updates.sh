@@ -1,5 +1,5 @@
 #!/usr/bin/env kmd
-exec cat /etc/apt/apt.conf.d/20auto-upgrades
+tryExec cat /etc/apt/apt.conf.d/20auto-upgrades
 save output
 extract APT::Periodic::Update-Package-Lists "(\d)";
 defaultTo 0

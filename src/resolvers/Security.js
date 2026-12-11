@@ -15,9 +15,33 @@ import {
   SUGGESTED_UPGRADE
 } from '../constants'
 import kmd from '../lib/kmd'
+import { markUnreadable, noteFailedReads, noteMissingCommands, reasonFrom } from '../lib/readings'
 import { PlatformSecurity } from './platform/'
+import { linuxScreenLockReport } from './platform/LinuxDevice'
 import config from '../config'
 import applicationPlatformFilter from '../lib/applicationPlatformFilter'
+
+// the scripts each check reads from, so a fail can say which command failed
+const SOURCES = {
+  diskEncryption: { darwin: ['file-vault'], linux: ['encryption'], win32: ['bitlocker'] },
+  antivirus: { darwin: ['antivirus', 'process-list'], linux: ['process-list'], win32: ['antivirus'] }
+}
+const sourcesFor = (check) => SOURCES[check][process.platform] || []
+
+// the screen lock readers give -1 both for "never locks" and for "could not
+// read", so a failing lock is only marked unreadable for a cause they can't
+// read past: no supported desktop on Linux, or a lock command not installed
+const LOCK_SCRIPTS = { darwin: ['screen-lock'], win32: ['screensaver', 'screen-lock'] }
+async function noteUnreadableLock (context, check) {
+  if (process.platform !== 'linux') {
+    return noteMissingCommands(context, check, LOCK_SCRIPTS[process.platform] || [])
+  }
+  const { desktop, kind } = await linuxScreenLockReport(context)
+  if (!kind) {
+    return markUnreadable(context, check, desktop ? `${desktop} is not a supported desktop` : 'no desktop session found')
+  }
+  return noteMissingCommands(context, check, ['session-desktop', `screen-lock/${kind}`])
+}
 
 export default {
   async automaticAppUpdates (root, args, context) {
@@ -86,7 +110,9 @@ export default {
 
   async diskEncryption (root, args, context) {
     if ('diskEncryption' in PlatformSecurity) {
-      return PlatformSecurity.diskEncryption(root, args, context)
+      const passing = await PlatformSecurity.diskEncryption(root, args, context)
+      if (passing !== true) await noteFailedReads(context, 'diskEncryption', sourcesFor('diskEncryption'))
+      return passing
     }
 
     return UNSUPPORTED
@@ -98,7 +124,9 @@ export default {
 
   async screenLock (root, args, context) {
     if ('screenLock' in PlatformSecurity) {
-      return PlatformSecurity.screenLock(root, args, context)
+      const passing = await PlatformSecurity.screenLock(root, args, context)
+      if (passing !== true) await noteUnreadableLock(context, 'screenLock')
+      return passing
     }
 
     return UNSUPPORTED
@@ -106,7 +134,9 @@ export default {
 
   async screenIdle (root, args, context) {
     if ('screenIdle' in PlatformSecurity) {
-      return PlatformSecurity.screenIdle(root, args, context)
+      const passing = await PlatformSecurity.screenIdle(root, args, context)
+      if (passing !== true) await noteUnreadableLock(context, 'screenIdle')
+      return passing
     }
 
     return UNSUPPORTED
@@ -114,7 +144,8 @@ export default {
 
   async osVersion (root, args, context) {
     const result = await kmd('os', context)
-    let { platform, version } = result.system
+    const system = (result && result.system) || {}
+    let { platform, version } = system
     // aws workspaces are on a different version than Windows 10
     if (platform === 'awsWorkspace') {
       platform = 'awsWorkspace'
@@ -125,12 +156,12 @@ export default {
     // For linux, use the distro id to get the correct version
     // to compare against
     if (platform === 'linux') {
-      platform = result.system?.distroId || 'unknown';  // Add safe access
+      platform = system.distroId || 'unknown';
       if (platform === "manjaro") {
-        version = result.system.lsb_version;
+        version = system.lsb_version;
       }
       if (platform === "debian") {
-        version = result.system.debian_version;
+        version = system.debian_version;
       }
       
     }
@@ -140,6 +171,12 @@ export default {
       );
    
     if (!platformBracket) return UNKNOWN;
+
+    // String(undefined) used to be coerced to a version; no version is a fail
+    if (!version) {
+      markUnreadable(context, 'osVersion', reasonFrom(result))
+      return false
+    }
 
     const { ok, nudge } = Object(platformBracket);
     // Ubuntu versions look like 18.04.5. Convert it to
@@ -263,7 +300,8 @@ export default {
 
   async antivirus (root, policy, context) {
     if ('antivirus' in PlatformSecurity) {
-      const activeProviders = await PlatformSecurity.antivirus(root, policy.antivirus, context)
+      const activeProviders = (await PlatformSecurity.antivirus(root, policy.antivirus, context)) || []
+      if (activeProviders.length === 0) await noteFailedReads(context, 'antivirus', sourcesFor('antivirus'))
       return {
         status: activeProviders.length > 0,
         activeProviders

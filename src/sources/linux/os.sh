@@ -1,5 +1,9 @@
 #!/usr/bin/env kmd
-exec cat /etc/os-release
+# /etc/os-release is on every systemd distro and is the main source; the
+# commands below only add detail, so each is read with tryExec and a missing
+# one (lsb_release on Fedora/Arch, debian_version off Debian) leaves its field
+# empty instead of failing the scan
+tryExec cat /etc/os-release
 save output
 extract NAME="(.*)"\n
 save system.platform
@@ -17,18 +21,19 @@ extract \nVERSION="([^\s]+)
 save system.version
 remove output
 
-exec uname -r
+tryExec uname -r
 save output
 save system.build
 remove output
 
-exec lsb_release -a
+# only Manjaro needs this (its os-release has no VERSION)
+tryExec lsb_release -a
 save output
 extract \nRelease:\s*([\d\.]+)[^\n]*\n
 save system.lsb_version
 remove output
 
-exec cat /etc/debian_version
+tryExec cat /etc/debian_version
 save output
 save system.debian_version
 remove output

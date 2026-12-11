@@ -1,5 +1,5 @@
 #!/usr/bin/env kmd
-exec sw_vers
+tryExec sw_vers
 save output
 extract ProductVersion:\s*(\S+)
 # print version

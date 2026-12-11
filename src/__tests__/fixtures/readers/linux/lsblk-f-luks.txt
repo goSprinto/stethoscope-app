@@ -1,0 +1,6 @@
+NAME                                          FSTYPE      FSVER LABEL UUID                                   FSAVAIL FSUSE% MOUNTPOINTS
+nvme0n1
+├─nvme0n1p1                                   vfat        FAT32       6A1B-2C3D                               580.3M     3% /boot/efi
+├─nvme0n1p2                                   ext4        1.0         0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0    711.2M    20% /boot
+└─nvme0n1p3                                   crypto_LUKS 2           1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+  └─luks-1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d btrfs             fedora 9f8e7d6c-5b4a-3928-1706-f5e4d3c2b1a0  402.1G    14% /home

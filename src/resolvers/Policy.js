@@ -7,7 +7,9 @@ import {
   NEVER,
   UNKNOWN,
   ERROR,
+  READ_FAILURE_REASON,
 } from "../constants";
+import { markUnreadable } from "../lib/readings";
 
 export default {
   async validate(root, args, context) {
@@ -26,6 +28,7 @@ export default {
         passing = await Security[verification](root, policy, context);
       } catch (error) {
         response[`${verification}Error`] = error;
+        markUnreadable(context, verification, READ_FAILURE_REASON.NOT_CHECKED);
       }
 
       // this handles multiplicable items like applications, etc.

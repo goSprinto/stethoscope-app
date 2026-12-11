@@ -6,6 +6,7 @@ import { makeExecutableSchema } from "@graphql-tools/schema";
 import { performance } from "perf_hooks";
 import { PORT } from "./constants";
 import kmd from "./lib/kmd";
+import { collectUnreadable } from "./lib/readings";
 import { Server } from "http";
 import cors from "cors";
 import express from "express";
@@ -412,6 +413,11 @@ export default async function startServer(
     // .then is attached first, so the AWS workspace override is applied
     // before any resolver sees the result
     kmd("os", context).then((device) => {
+      // a failed os read has no `system` block; give it an empty one so the
+      // resolvers that read device.system.platform see "unknown", not a throw
+      if (device && typeof device === "object" && !device.system) {
+        device.system = {};
+      }
       const platform = device?.system?.platform;
       if (platform && platform.includes("Server 2016 Datacenter")) {
         device.system.platform = "awsWorkspace";
@@ -445,7 +451,24 @@ export default async function startServer(
         const { data = {}, errors } = result;
         let scanResult = { noResults: true };
 
-        if (errors && !isRemote) {
+        // A field that still threw is listed with the readings that could not
+        // be read; the rest of the scan is kept and reported
+        const unreadable = collectUnreadable(context, errors);
+        if (!result.extensions) {
+          result.extensions = {};
+        }
+        result.extensions.unreadable = unreadable;
+        if (unreadable.length) {
+          log.warn(`server:scan unreadable ${JSON.stringify(unreadable)}`);
+        }
+        if (errors) {
+          log.error(`server:scan field errors ${errors.map(String).join(" | ")}`);
+        }
+
+        const partial = Boolean(
+          data && ((data.policy && data.policy.validate) || data.device)
+        );
+        if (errors && !isRemote && !partial) {
           const errMessage = errors.reduce((p, c) => p + c + "\n", "");
           // throwing here never sent a response, so the app's request hung
           // until the 65s timeout above while the loader kept spinning
@@ -463,14 +486,12 @@ export default async function startServer(
             remoteLabel,
             policy,
             showNotification,
+            unreadable,
           };
         }
 
         // inform UI that scan is complete
         io.sockets.emit("scan:complete", scanResult);
-        if (!result.extensions) {
-          result.extensions = {};
-        }
         result.extensions.timing = { total };
         res.json(result);
       })

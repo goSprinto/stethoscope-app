@@ -1,0 +1,3 @@
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		27C5051c

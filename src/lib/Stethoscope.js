@@ -1,10 +1,26 @@
 /* global fetch */
 import { HOST, PASS, FAIL } from "../constants";
+import { VALIDATE_QUERY } from "./scanQueries";
 const remote = window.require("@electron/remote");
 const log = remote.getGlobal("log");
 
 // the server answers within 65s; allow for that plus the request itself
 const SCAN_TIMEOUT_MS = 90 * 1000;
+
+// a scan with no usable result: name the fields that failed rather than
+// "Scan failed", e.g. "Could not read: device.osVersion"
+export const scanError = (errors = []) => {
+  const fields = errors
+    .map(({ path }) => (Array.isArray(path) ? path.join(".") : null))
+    .filter(Boolean);
+  const error = new Error(
+    fields.length
+      ? `Could not read: ${Array.from(new Set(fields)).join(", ")}`
+      : (errors[0] && errors[0].message) || "Scan failed"
+  );
+  error.unreadable = fields;
+  return error;
+};
 
 const handleValidate = (result, partitions, device, practices, platform) => {
   const { status, ...rest } = result;
@@ -77,46 +93,7 @@ export default class Stethoscope {
   }
   // privately retry request until a response is given
   static __repeatRequest(policy, resolve, reject) {
-    const query = `query ValidateDevice($policy: DevicePolicy!) {
-      policy {
-        validate(policy: $policy) {
-          status
-          osVersion
-          diskEncryption
-          screenLock
-          screenIdle
-          antivirus
-          stethoscopeVersion
-        }
-      }
-
-      device {
-        deviceId
-        deviceName
-        serialNumber
-        platform
-        platformName
-        distroName
-        osVersion
-        osName
-        firmwareVersion
-        hardwareModel
-        friendlyName
-        hardwareSerial
-        stethoscopeVersion
-        screenLockDelay
-        security (policy: $policy) {
-          diskEncryption
-          screenLock
-          screenIdle
-          antivirus {
-             activeProviders {
-               name
-             }
-           }
-        }
-      }
-    }`;
+    const query = VALIDATE_QUERY;
 
     const options = {
       method: "POST",
@@ -143,13 +120,17 @@ export default class Stethoscope {
         }
       })
       .then(({ errors, data = {}, extensions = {} }) => {
-        const { timing = { total: 0 } } = extensions;
-        const { policy, device } = data;
-        if (errors) {
-          reject({ errors });
+        const { timing = { total: 0 }, unreadable = [] } = extensions;
+        const { policy, device } = data || {};
+        // fields that failed are listed in `unreadable`; the rest of the
+        // scan is still shown
+        if (policy && policy.validate) {
+          resolve({ result: policy.validate, device, timing, unreadable });
+        } else if (errors) {
+          reject(scanError(errors));
         } else {
           const { validate: result } = policy;
-          resolve({ result, device, timing });
+          resolve({ result, device, timing, unreadable });
         }
       })
       .catch((err) => {
@@ -200,9 +181,9 @@ export default class Stethoscope {
           }
         })
         .then(({ errors, data = {} }) => {
-          const { device } = data;
-          if (errors) {
-            reject({ errors });
+          const { device } = data || {};
+          if (errors && !device) {
+            reject(scanError(errors));
           } else {
             resolve({ device });
           }

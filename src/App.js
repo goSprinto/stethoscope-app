@@ -316,6 +316,7 @@ class App extends Component {
       result,
       policy: appPolicy,
       showNotification,
+      unreadable = [],
     } = payload;
 
     const lastScanTime = Date.now();
@@ -347,6 +348,7 @@ class App extends Component {
       lastScanTime,
       remoteScan,
       scannedBy,
+      unreadable,
     };
 
     this.setState(newState, () => {
@@ -364,10 +366,13 @@ class App extends Component {
     // report only if
     // 1. shouldReportDevice - is true & device connected
     // 2. Or. Last scan result is different than new one
+    // 3. the device ID could be read (null means it was asked for and not
+    //    read; a report without it would land on the wrong device or none)
     if (
       (this.shouldReportDevice(this.state.deviceLogLastReportedOn) ||
         isUpdatedScanResult) &&
-      this.state.isSprintoAppConnected
+      this.state.isSprintoAppConnected &&
+      Boolean(device) && device.deviceId !== null
     ) {
       const status = await ipcRenderer.invoke(
         "api:reportDevice",
@@ -540,12 +545,13 @@ class App extends Component {
     }, () => {
       if (Object.keys(policy).length) {
         Stethoscope.validate(policy)
-          .then(({ device, result, timing }) => {
+          .then(({ device, result, timing, unreadable = [] }) => {
             const lastScanTime = Date.now();
             this.setState(
               {
                 device,
                 result,
+                unreadable,
                 lastScanTime,
                 lastScanDuration: timing.total / 1000,
                 scanIsRunning: false,
@@ -562,8 +568,11 @@ class App extends Component {
             this.setState({
               scanIsRunning: false,
               loading: false,
-              error: { 
-                message: 'Scan failed. Please try again.',
+              error: {
+                // name the readings that failed when the scan says which
+                message: err.unreadable && err.unreadable.length
+                  ? `${err.message}. Please try again.`
+                  : 'Scan failed. Please try again.',
                 details: err.message
               }
             });
@@ -738,6 +747,7 @@ class App extends Component {
               countDown={countDown}
               firstName={firstName}
               isSprintoAppConnected={isSprintoAppConnected}
+              unreadable={this.state.unreadable}
             />
           </div>
         );

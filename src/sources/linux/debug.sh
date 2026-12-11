@@ -1,39 +1,39 @@
 #!/usr/bin/env kmd
-exec cat /etc/machine-id
+tryExec cat /etc/machine-id
 save output
 trim
 save systemUUID
 remove output
 
-exec cat /etc/os-release
+tryExec cat /etc/os-release
 save output
 save osRelease
 remove output
 
-exec uname -r
+tryExec uname -r
 save output
 save systemBuild
 remove output
 
-exec lsblk -f
+tryExec lsblk -f
 save output
 trim
 save disks
 remove output
 
-exec gsettings list-recursively org.gnome.desktop.session
+tryExec gsettings list-recursively org.gnome.desktop.session
 save output
 trim
 save desktopSession
 remove output
 
-exec gsettings list-recursively org.gnome.desktop.screensaver
+tryExec gsettings list-recursively org.gnome.desktop.screensaver
 save output
 trim
 save desktopScreensaver
 remove output
 
-exec ps axh -o comm 
+tryExec ps axh -o comm 
 save output
 trim
 save processes

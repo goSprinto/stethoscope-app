@@ -1,0 +1,16 @@
+Hardware:
+
+    Hardware Overview:
+
+      Model Name: MacBook Pro
+      Model Identifier: Mac15,6
+      Model Number: MRX33LL/A
+      Chip: Apple M3 Pro
+      Total Number of Cores: 11 (5 performance and 6 efficiency)
+      Memory: 18 GB
+      System Firmware Version: 11881.61.3
+      OS Loader Version: 11881.61.3
+      Serial Number (system): C02XYZ12AB
+      Hardware UUID: 6E5D4C3B-2A19-4807-B6A5-F4E3D2C1B0A9
+      Provisioning UDID: 00008112-000A1B2C3D4E5F60
+      Activation Lock Status: Enabled
