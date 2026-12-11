@@ -61,7 +61,7 @@ describe('collectFromSensor', () => {
 
     const findings = await collectFromSensor(socketPath, quietLog, UPLOAD_INTERVAL_SECONDS)
     expect(findings.applications).toEqual([{ applicationName: 'Claude Code' }, { applicationName: 'Cursor' }])
-    expect(findings.report).toEqual(report)
+    expect(findings.report).toEqual({ ...report, mcpServers: [], plugins: [], skills: [], models: [] })
     expect(requests.map((request) => request.type)).toEqual(['hello', 'configure', 'collect'])
     expect(requests[1].settings).toEqual({ enabled: true, scanIntervalMinutes: 5 })
 
@@ -91,6 +91,41 @@ describe('collectFromSensor', () => {
 
     const findings = await collectFromSensor(socketPath, quietLog, UPLOAD_INTERVAL_SECONDS)
     findings.close()
+    expect(findings.applications).toEqual([{ applicationName: 'Cursor' }, { applicationName: 'Notion' }])
+  })
+
+  // Fails when: a secret in an MCP server's address, arguments or env, or a signed-in email, goes to Sprinto, which never uses them.
+  it('sends Sprinto only the fields it keeps, and an address without its login, query or fragment', async () => {
+    const report = {
+      platform: 'darwin',
+      tools: [{ id: 'cursor', name: 'Cursor', accountEmail: 'person@example.com', hosts: ['api.cursor.com'] }],
+      mcpServers: [
+        {
+          name: 'search',
+          url: 'https://user:secret@mcp.example.com/v1/?api_key=secret#secret',
+          ownerTool: 'cursor',
+          command: 'npx',
+          arguments: ['--token', 'secret'],
+          environmentNames: ['SECRET_KEY']
+        },
+        { name: 'local', command: 'node', url: 'not an address' }
+      ],
+      skills: [{ name: 'review', ownerTool: 'claude-code', project: '/Users/person/secret' }],
+      models: [{ name: 'llama3', runtime: 'ollama', sizeBytes: 1 }],
+      hooks: [{ command: 'secret' }],
+      unknownApps: [{ name: 'Notion', bundleId: 'notion.id' }]
+    }
+    await startFakeSensor({ collect: { ok: true, batch: { id: 'batch-4', report } } })
+
+    const findings = await collectFromSensor(socketPath, quietLog, UPLOAD_INTERVAL_SECONDS)
+    findings.close()
+    expect(JSON.parse(JSON.stringify(findings.report))).toStrictEqual({
+      tools: [{ id: 'cursor', name: 'Cursor' }],
+      mcpServers: [{ name: 'search', url: 'https://mcp.example.com/v1/', ownerTool: 'cursor' }, { name: 'local' }],
+      plugins: [],
+      skills: [{ name: 'review', ownerTool: 'claude-code' }],
+      models: [{ name: 'llama3', runtime: 'ollama' }]
+    })
     expect(findings.applications).toEqual([{ applicationName: 'Cursor' }, { applicationName: 'Notion' }])
   })
 

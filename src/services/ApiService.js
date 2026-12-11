@@ -251,7 +251,7 @@ export default class ApiService {
     }
   }
 
-  // The AI sensor's report, sent as collected: Sprinto keeps only the fields it uses.
+  // Only the fields of the AI sensor's report that Sprinto keeps: collectFromSensor drops the rest on the device.
   static async reportAiInventory(baseUrl, token, aiInventory) {
     try {
       await this.makeRequest({

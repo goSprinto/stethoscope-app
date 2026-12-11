@@ -107,6 +107,33 @@ const applicationsIn = (report) => {
   return [...new Set(names.filter(Boolean))].map((applicationName) => ({ applicationName }))
 }
 
+// The fields Sprinto keeps, so the rest of the report (an MCP server's command, arguments or env names, a signed-in email) stays on the device.
+const FIELDS_SPRINTO_KEEPS = {
+  tools: ['id', 'name'],
+  mcpServers: ['name', 'url', 'version', 'ownerTool'],
+  plugins: ['name', 'url', 'version', 'ownerTool'],
+  skills: ['name', 'url', 'version', 'ownerTool'],
+  models: ['name', 'url', 'version', 'runtime']
+}
+
+// Sprinto knows a remote MCP server by its host and path, so a login, a key in the query or a fragment never leaves.
+const addressOf = (url) => {
+  if (!URL.canParse(url)) {
+    return undefined
+  }
+  const { protocol, host, pathname } = new URL(url)
+  return `${protocol}//${host}${pathname}`
+}
+
+const keptFields = (entry, fields) =>
+  Object.fromEntries(fields.filter((field) => field in entry).map((field) => [field, field === 'url' ? addressOf(entry[field]) : entry[field]]))
+
+const inventoryIn = (report) =>
+  Object.fromEntries(Object.entries(FIELDS_SPRINTO_KEEPS).map(([list, fields]) => [
+    list,
+    (report[list] || []).filter((entry) => entry && typeof entry === 'object').map((entry) => keptFields(entry, fields))
+  ]))
+
 const NOTHING_COLLECTED = { applications: [], report: null, confirm: async () => {}, close: () => {} }
 
 export async function collectFromSensor (socketPath, log, uploadIntervalSeconds, policies) {
@@ -124,7 +151,7 @@ export async function collectFromSensor (socketPath, log, uploadIntervalSeconds,
     const connectedSensor = sensor
     return {
       applications: batch.report ? applicationsIn(batch.report) : [],
-      report: batch.report || null,
+      report: batch.report ? inventoryIn(batch.report) : null,
       confirm: () => connectedSensor.ask({ type: 'confirm', batchId: batch.id }),
       close: connectedSensor.close
     }
