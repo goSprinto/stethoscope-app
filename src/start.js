@@ -29,10 +29,7 @@ import url from "url";
 import log from "./lib/logger";
 import initMenu from "./Menu";
 import config from "./config.json";
-import {
-  MINIMUM_AUTOSCAN_INTERVAL_SECONDS,
-  CONNECTION_FAILURE_REASON,
-} from "./constants";
+import { MINIMUM_AUTOSCAN_INTERVAL_SECONDS } from "./constants";
 // import settings from 'electron-settings'
 import Store from "electron-store";
 import initProtocols from "./lib/protocolHandlers";
@@ -45,6 +42,7 @@ import updateInit from "./updater";
 import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
 import verifyConnection from "./lib/verifyConnection";
+import verifyStoredToken from "./lib/verifyStoredToken";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
@@ -731,32 +729,16 @@ ipcMain.on("auth:logout", (event) => {
   }
 });
 
-// checks the saved token with Sprinto after an app update; never rejects.
-// A token that can't be read counts as unreachable, so the check is retried
-// rather than signing the device out
-ipcMain.handle("auth:verifyStoredToken", async (event, savedBaseUrl) => {
-  const unreachable = {
-    ok: false,
-    reason: CONNECTION_FAILURE_REASON.UNREACHABLE,
-  };
-
-  const apiBaseUrl = checkedBaseUrl(savedBaseUrl, "auth:verifyStoredToken");
-  if (!apiBaseUrl) return unreachable;
-
-  let storedToken;
-  try {
-    storedToken = AuthService.getAccessToken();
-  } catch (err) {
-    log.error("auth:verifyStoredToken - could not read the saved token", err);
-    return unreachable;
-  }
-
-  return verifyConnection(
-    (url, accessToken) => ApiService.getPolicy(url, accessToken),
-    apiBaseUrl,
-    storedToken
-  );
-});
+// checks the saved token with Sprinto after an app update; never rejects
+ipcMain.handle("auth:verifyStoredToken", (event, savedBaseUrl) =>
+  verifyStoredToken({
+    apiBaseUrl: checkedBaseUrl(savedBaseUrl, "auth:verifyStoredToken"),
+    hasToken: () => AuthService.hasAccessToken(),
+    readToken: () => AuthService.getAccessToken(),
+    getPolicy: (url, accessToken) => ApiService.getPolicy(url, accessToken),
+    log,
+  })
+);
 
 // External API calls
 // `handle`, not `on`: this makes a network request, and a sendSync caller
