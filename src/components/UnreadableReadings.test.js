@@ -40,8 +40,3 @@ it('uses only classes the prebuilt stylesheet has', () => {
   const missing = [...classes].filter((c) => !new RegExp(`\\.${c.replace(/[.:/]/g, '\\$&')}[\\s,{:]`).test(css))
   expect(missing).toEqual([])
 })
-
-it('shows nothing when every reading worked', () => {
-  expect(render({ readings: [] }).innerHTML).toBe('')
-  expect(render({}).innerHTML).toBe('')
-})

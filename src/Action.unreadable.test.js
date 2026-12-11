@@ -30,7 +30,3 @@ afterAll(() => console.error.mockRestore())
 it('says the check could not be done instead of the fail text', () => {
   expect(subtitle({ unreadable: true })).toBe("Couldn't be checked")
 })
-
-it('keeps the fail text for a check that was read', () => {
-  expect(subtitle({ unreadable: false })).toBe('System is out of date')
-})

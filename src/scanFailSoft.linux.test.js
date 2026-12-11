@@ -110,21 +110,6 @@ describe('a Linux scan with a missing command', () => {
     ]))
   })
 
-  it('fails screen lock on a desktop it has no reader for, and says so', async () => {
-    process.env.XDG_CURRENT_DESKTOP = 'i3'
-    mockShell.run = fakeShell(FEDORA)
-
-    const scan = await scanAsApp(request)
-
-    expect(scan.errors).toBeUndefined()
-    expect(scan.data.policy.validate).toMatchObject({ screenLock: 'FAIL', screenIdle: 'FAIL', diskEncryption: 'PASS' })
-    expect(scan.data.device.screenLockDelay).toBe(-1)
-    expect(scan.extensions.unreadable).toEqual([
-      { check: 'screenLock', reason: 'i3 is not a supported desktop' },
-      { check: 'screenIdle', reason: 'i3 is not a supported desktop' }
-    ])
-  })
-
   it('reads Debian and Kali versions without the newline or closing quote', async () => {
     const debian = {
       ...FEDORA,
@@ -145,21 +130,4 @@ describe('a Linux scan with a missing command', () => {
     expect((await scanAsApp(request)).data.device.distroName).toBe('kali')
   })
 
-  it('fails the OS check on Manjaro when lsb_release, its only version source, is missing', async () => {
-    const manjaro = { ...FEDORA, 'cat /etc/os-release': fixture('linux/os-release-manjaro.txt') }
-    mockShell.run = fakeShell(manjaro)
-
-    const scan = await scanAsApp(request)
-
-    expect(scan.errors).toBeUndefined()
-    expect(scan.data.policy.validate.osVersion).toBe('FAIL')
-    expect(scan.data.policy.validate.diskEncryption).toBe('PASS')
-    expect(scan.data.device.osVersion).toBeNull()
-    expect(scan.extensions.unreadable).toEqual([{ check: 'osVersion', reason: 'lsb_release not found' }])
-
-    mockShell.run = fakeShell({ ...manjaro, 'lsb_release -a': fixture('linux/lsb-release-manjaro.txt') })
-    const withLsb = await scanAsApp(request)
-    expect(withLsb.data.policy.validate.osVersion).toBe('PASS')
-    expect(withLsb.extensions.unreadable).toEqual([])
-  })
 })

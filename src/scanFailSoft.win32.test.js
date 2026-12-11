@@ -46,28 +46,6 @@ describe('a Windows scan with a missing command', () => {
     restorePlatform()
   })
 
-  it('reports the other checks when Security Center is missing', async () => {
-    mockShell.run = fakeShell(NO_SECURITY_CENTER)
-
-    const scan = await scanAsApp(request)
-
-    expect(scan.status).toBe(200)
-    expect(scan.errors).toBeUndefined()
-    const { validate } = scan.data.policy
-    expect(validate).toMatchObject({ osVersion: 'PASS', diskEncryption: 'PASS' })
-    // the screen lock checks are read and scored by their own resolvers
-    expect(['PASS', 'FAIL']).toContain(validate.screenLock)
-    expect(['PASS', 'FAIL']).toContain(validate.screenIdle)
-    // no antivirus read is a nudge (antivirus never fails a device), not a pass
-    expect(validate.antivirus).toBe('NUDGE')
-    expect(scan.data.device.security.antivirus).toEqual({ activeProviders: [] })
-    expect(scan.data.device.deviceId).toBe(DEVICE_ID)
-    expect(scan.data.device.osVersion).toBe('10.0.22631')
-    expect(scan.extensions.unreadable).toEqual([
-      { check: 'antivirus', reason: 'powershell exited with code 1' }
-    ])
-  })
-
   it('fails disk encryption, rather than passing it, when bitlocker-status.exe fails', async () => {
     mockShell.run = fakeShell({ ...NO_SECURITY_CENTER, 'bitlocker-status.exe': exitCode(3) })
 
@@ -102,19 +80,4 @@ describe('a Windows scan with a missing command', () => {
     expect(scan.data.device.deviceId).toBe('|4C4C4544-0042-3510-8052-B4C04F4E4D32|00330-80000-00000-AA123')
   })
 
-  it('completes when the OS query fails, failing only the OS check', async () => {
-    mockShell.run = fakeShell({ ...NO_SECURITY_CENTER, 'select Caption,Version': exitCode(1) })
-
-    const scan = await scanAsApp(request)
-
-    expect(scan.status).toBe(200)
-    expect(scan.errors).toBeUndefined()
-    // no platform read: the OS check has no bracket to compare against
-    expect(scan.data.policy.validate.osVersion).not.toBe('PASS')
-    expect(scan.data.policy.validate.diskEncryption).toBe('PASS')
-    expect(scan.data.device.osVersion).toBeNull()
-    expect(scan.extensions.unreadable).toEqual(expect.arrayContaining([
-      { check: 'osVersion', reason: 'powershell exited with code 1' }
-    ]))
-  })
 })

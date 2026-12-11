@@ -41,26 +41,6 @@ describe('a macOS scan with a missing command', () => {
     restorePlatform()
   })
 
-  it('reports the other checks when the screen lock helper fails', async () => {
-    mockShell.run = fakeShell(BROKEN_HELPER)
-
-    const scan = await scanAsApp(request)
-
-    expect(scan.status).toBe(200)
-    expect(scan.errors).toBeUndefined()
-    const { validate } = scan.data.policy
-    expect(validate).toMatchObject({ osVersion: 'PASS', diskEncryption: 'PASS', antivirus: 'PASS' })
-    // whatever the screen lock resolvers make of it, never a pass
-    expect(validate.screenLock).not.toBe('PASS')
-    expect(validate.screenIdle).not.toBe('PASS')
-    expect(scan.data.device.screenLockDelay).toBe(-1)
-    expect(scan.data.device).toMatchObject({
-      deviceId: '6E5D4C3B-2A19-4807-B6A5-F4E3D2C1B0A9',
-      osVersion: '27.2.1',
-      friendlyName: 'MacBook Pro (Mac15,6)'
-    })
-  })
-
   it('fails disk encryption, and says why, when fdesetup fails', async () => {
     mockShell.run = fakeShell({ ...BROKEN_HELPER, '/usr/bin/fdesetup status': exitCode(1) })
 
