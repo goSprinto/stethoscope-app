@@ -296,6 +296,9 @@ class Device extends Component {
         reportingErrorLogAppURI: this.props.reportingErrorLogAppURI,
         onClickOpen: this.props.onClickOpen,
         scanResult: this.props.scanResult,
+        unreadable: (this.props.unreadable || []).some(
+          ({ check }) => check === action.name
+        ),
       };
 
       const hasResults = Array.isArray(action.results);

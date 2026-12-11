@@ -62,6 +62,9 @@ const READ_FAILURE_REASON = Object.freeze({
   NO_VALUE: "no value in the output",
 });
 
+// card subtitle for a check the scan could not read
+const UNREADABLE_SUBTITLE = "Couldn't be checked";
+
 // Application states
 const VALID = "VALID";
 const INVALID_INSTALL_STATE = "INVALID_INSTALL_STATE";
@@ -98,4 +101,5 @@ export {
   SETTINGS,
   CONNECTION_FAILURE_REASON,
   READ_FAILURE_REASON,
+  UNREADABLE_SUBTITLE,
 };

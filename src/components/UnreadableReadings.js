@@ -1,4 +1,5 @@
 import React from "react";
+import ActionIcon, { VARIANTS } from "../ActionIcon";
 
 const LABELS = {
   deviceId: "Device ID",
@@ -12,29 +13,40 @@ const LABELS = {
 
 export const readingLabel = (check) => LABELS[check] || check;
 
-// Lists the readings a scan could not read and why, e.g.
-// "Disk encryption: lsblk not found". The checks themselves show as failing.
+// Lists the settings a scan could not check, in words an employee can act
+// on. The technical reason (e.g. "lsblk not found") is only for support.
+// Classes are limited to those in public/style/globals.css, the prebuilt
+// Tailwind file the app loads: a class missing from it has no effect.
 export default function UnreadableReadings({ readings = [] }) {
   if (!readings || readings.length === 0) return null;
 
   return (
     <div
-      className="bg-yellow-100 text-sm border rounded relative p-3 mt-3"
+      className="flex bg-yellow-200 text-sm border rounded relative p-3 mt-2"
       role="status"
       data-testid="unreadable-readings"
     >
-      <div className="font-medium">Some settings could not be read</div>
-      <div className="text-xs text-slate-600">
-        They show as failing until they can be read. The other checks were
-        scanned and reported as usual.
+      <div>
+        <ActionIcon height="20" width="20" variant={VARIANTS.SUGGEST} />
       </div>
-      <ul className="text-xs mt-1">
-        {readings.map(({ check, reason }) => (
-          <li key={check}>
-            {readingLabel(check)}: {reason}
-          </li>
-        ))}
-      </ul>
+      <div className="ml-3">
+        <div className="font-medium">
+          Dr Sprinto couldn't check some settings
+        </div>
+        <div data-testid="unreadable-settings">
+          {readings.map(({ check }) => readingLabel(check)).join(", ")}
+        </div>
+        <div className="mt-1">
+          These show as failing until they can be checked. Restart Dr Sprinto
+          and scan again. If this keeps happening, contact your IT team.
+        </div>
+        <div className="text-xs text-slate-600 mt-1" data-testid="unreadable-details">
+          Details for support:{" "}
+          {readings
+            .map(({ check, reason }) => `${readingLabel(check)}: ${reason}`)
+            .join("; ")}
+        </div>
+      </div>
     </div>
   );
 }

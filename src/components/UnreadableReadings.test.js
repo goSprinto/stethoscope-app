@@ -14,16 +14,31 @@ const render = (props) => {
 beforeAll(() => jest.spyOn(console, 'error').mockImplementation(() => {}))
 afterAll(() => console.error.mockRestore())
 
-it('names each reading that failed and why', () => {
+it('names the settings in plain words and keeps the reason for support', () => {
   const div = render({
     readings: [
-      { check: 'diskEncryption', reason: 'lsblk not found' },
+      { check: 'osVersion', reason: 'sw_vers not found' },
       { check: 'antivirus', reason: 'powershell exited with code 1' }
     ]
   })
-  const items = Array.from(div.querySelectorAll('li')).map((li) => li.textContent)
-  expect(items).toEqual(['Disk encryption: lsblk not found', 'Antivirus: powershell exited with code 1'])
+  const text = (id) => div.querySelector(`[data-testid="${id}"]`).textContent
+  expect(text('unreadable-settings')).toBe('Operating system version, Antivirus')
+  expect(div.textContent).toMatch(/Restart Dr Sprinto and scan again/)
+  expect(text('unreadable-details')).toBe(
+    'Details for support: Operating system version: sw_vers not found; Antivirus: powershell exited with code 1'
+  )
   expect(div.textContent).not.toMatch(/Scan failed/)
+})
+
+// the app loads a prebuilt Tailwind file; a class missing from it does nothing
+it('uses only classes the prebuilt stylesheet has', () => {
+  const css = require('fs').readFileSync(require('path').join(__dirname, '../../public/style/globals.css'), 'utf8')
+  const div = render({ readings: [{ check: 'osVersion', reason: 'sw_vers not found' }] })
+  const classes = new Set(
+    Array.from(div.querySelectorAll('[class]')).flatMap((el) => el.className.split(/\s+/)).filter(Boolean)
+  )
+  const missing = [...classes].filter((c) => !new RegExp(`\\.${c.replace(/[.:/]/g, '\\$&')}[\\s,{:]`).test(css))
+  expect(missing).toEqual([])
 })
 
 it('shows nothing when every reading worked', () => {
