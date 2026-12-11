@@ -15,7 +15,10 @@ describe("sessionDesktop", () => {
     [{ XDG_CURRENT_DESKTOP: "COSMIC" }, "cosmic"],
     // a variable named like an Object property is still an unknown desktop
     [{ XDG_CURRENT_DESKTOP: "constructor" }, null],
-    [{ XDG_CURRENT_DESKTOP: "Unity:Unity7:ubuntu", DESKTOP_SESSION: "ubuntu" }, null],
+    // Unity locks with GNOME's keys, though it doesn't list GNOME
+    [{ XDG_CURRENT_DESKTOP: "Unity:Unity7:ubuntu" }, "gnome"],
+    // an unknown desktop doesn't fall back to a session name like GNOME's
+    [{ XDG_CURRENT_DESKTOP: "Pantheon", DESKTOP_SESSION: "ubuntu" }, null],
   ])("%j is %s", (env, kind) => {
     expect(sessionDesktop(env).kind).toBe(kind);
   });
@@ -23,6 +26,7 @@ describe("sessionDesktop", () => {
   it("falls back to the session name, then logind", () => {
     expect(sessionDesktop({ DESKTOP_SESSION: "plasmawayland" }).kind).toBe("kde");
     expect(sessionDesktop({ DESKTOP_SESSION: "budgie-desktop" }).kind).toBe("gnome");
+    expect(sessionDesktop({ DESKTOP_SESSION: "unity" }).kind).toBe("gnome");
     expect(sessionDesktop({}, "xubuntu\n").kind).toBe("xfce");
     expect(sessionDesktop({ XDG_CURRENT_DESKTOP: "KDE" }, "ubuntu").kind).toBe("kde");
   });

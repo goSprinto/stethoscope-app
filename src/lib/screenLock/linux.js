@@ -34,10 +34,12 @@ const bool = (value) => (typeof value === "boolean" ? value : null);
 
 // XDG_CURRENT_DESKTOP lists desktop names, most specific first
 // ("ubuntu:GNOME", "Budgie:GNOME", "X-Cinnamon"). A name of another desktop
-// wins over GNOME, which desktops built on GNOME add at the end. Budgie locks
-// with GNOME's keys. A Map, so that a value like "constructor" finds nothing.
+// wins over GNOME, which desktops built on GNOME add at the end. Budgie and
+// Unity lock with GNOME's keys and rule ("Unity:Unity7:ubuntu" lists no
+// GNOME). A Map, so that a value like "constructor" finds nothing.
 const DESKTOP_NAMES = new Map(Object.entries({
   budgie: "gnome",
+  unity: "gnome",
   kde: "kde",
   "x-cinnamon": "cinnamon",
   cinnamon: "cinnamon",
@@ -49,7 +51,7 @@ const DESKTOP_NAMES = new Map(Object.entries({
 // XDG_SESSION_DESKTOP, DESKTOP_SESSION and logind name the session file
 // instead: "ubuntu", "gnome-xorg", "plasmawayland", "cinnamon2d", "xubuntu"
 const SESSION_NAMES = [
-  [/^(gnome|ubuntu)([-_].*)?$|^(pop|zorin)$|^budgie(-desktop)?$/, "gnome"],
+  [/^(gnome|ubuntu)([-_].*)?$|^(pop|zorin|unity)$|^budgie(-desktop)?$/, "gnome"],
   [/^(plasma|kde).*$/, "kde"],
   [/^cinnamon.*$/, "cinnamon"],
   [/^mate$/, "mate"],
@@ -72,7 +74,7 @@ const kindFromSession = (value) => {
 
 // The desktop of the session the agent runs in: the first variable that is
 // set decides, and an unknown desktop stays unknown rather than falling back
-// to a session name ("Unity" with DESKTOP_SESSION=ubuntu is not GNOME).
+// to a session name that looks like GNOME's.
 // loginctlDesktop is logind's value, for when the environment has none.
 export function sessionDesktop(env, loginctlDesktop) {
   const vars = asObject(env);
@@ -89,10 +91,13 @@ export function sessionDesktop(env, loginctlDesktop) {
   return { desktop: null, kind: null };
 }
 
-// ---- GNOME, and Budgie (same keys and rule) ------------------------------
+// ---- GNOME, Budgie and Unity (same keys and rule) ------------------------
 
 // gnome-shell blanks after idle-delay and locks lock-delay later, unless the
-// lock or the lock screen is turned off
+// lock or the lock screen is turned off. Unity 7 does the same: it blanks when
+// gnome-session reports the session idle (idle-delay), locks lock-delay later
+// when lock-enabled is on, and skips the lock when disable-lock-screen is set
+// (lockscreen/LockScreenController.cpp, UnityCore/GnomeSessionManager.cpp)
 export function gnomeLock(raw) {
   const screen = asObject(raw);
   const session = parseGsettings(screen.session, "org.gnome.desktop.session");
