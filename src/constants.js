@@ -40,6 +40,22 @@ const SETTINGS = Object.freeze({
   // the saved token still has to be checked with Sprinto after an update
   CONNECTION_CHECK_PENDING: "connectionCheckPending",
   SPRINTO_APP_BASE_URL: "sprintoAPPBaseUrl",
+  // Sprinto refused the saved token: { code, since, notifiedAt }
+  SIGN_IN_NEEDED: "signInNeeded",
+});
+
+// error.code of a 401 from Sprinto's Dr. Sprinto API: why it refused the token
+const AUTH_REFUSAL_CODE = Object.freeze({
+  TOKEN_MISSING: "token_missing",
+  UNKNOWN_DEVICE: "unknown_device",
+  USER_INACTIVE: "user_inactive",
+  USER_OUT_OF_SCOPE: "user_out_of_scope",
+  ORG_DEACTIVATED: "org_deactivated",
+  TOKEN_REVOKED: "token_revoked",
+  TOKEN_REPLACED: "token_replaced",
+  TOKEN_SUPERSEDED: "token_superseded",
+  TOKEN_EXPIRED: "token_expired",
+  SERIAL_MISMATCH: "serial_mismatch",
 });
 
 // why checking a token with Sprinto failed (verifyConnection's reason)
@@ -83,6 +99,7 @@ export {
   INVALID_VERSION,
   SUGGESTED_INSTALL,
   SUGGESTED_UPGRADE,
+  AUTH_REFUSAL_CODE,
   SETTINGS,
   CONNECTION_FAILURE_REASON,
 };

@@ -21,6 +21,7 @@ import {
   dialog,
   ipcMain,
   nativeImage,
+  Notification,
   session,
   Tray,
   shell,
@@ -41,8 +42,14 @@ import AutoLauncher from "./AutoLauncher";
 import updateInit from "./updater";
 import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
-import verifyConnection from "./lib/verifyConnection";
+import verifyConnection, { connectionFailure } from "./lib/verifyConnection";
 import verifyStoredToken from "./lib/verifyStoredToken";
+import {
+  updateSignInNeeded,
+  getSignInNeeded,
+  clearSignInNeeded,
+} from "./lib/signInState";
+import describeSignInReason from "./lib/signInReasons";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
@@ -94,6 +101,8 @@ const disableAutomaticScanning = settings.get("disableAutomaticScanning");
 
 let mainWindow;
 let tray;
+// the last scan's result, for the tray icon
+let lastScanStatus = "PASS";
 const appStartTime = Date.now();
 let server;
 let updater;
@@ -280,6 +289,7 @@ async function createWindow(show = true) {
   if (tray) tray.destroy();
 
   tray = new Tray(statusImages.PASS);
+  showTrayStatus();
   tray.setContextMenu(
     initMenu(mainWindow, app, focusOrCreateWindow, updater, log)
   );
@@ -293,11 +303,8 @@ async function createWindow(show = true) {
   // these methods allow express to update app state
   const appHooksForServer = {
     setScanStatus(status = "PASS") {
-      let next = statusImages.PASS;
-      if (status in statusImages) {
-        next = statusImages[status];
-      }
-      tray.setImage(next);
+      lastScanStatus = status in statusImages ? status : "PASS";
+      showTrayStatus();
     },
     requestUpdate() {
       updater.checkForUpdates();
@@ -529,6 +536,60 @@ function confirmDialog({ title, message, detail, confirmLabel }) {
   });
 }
 
+// a refused token outranks the scan result: the warning icon stays until
+// Sprinto accepts the token again
+function showTrayStatus() {
+  if (!tray || tray.isDestroyed()) return;
+  const isSignInNeeded = !!getSignInNeeded(settings);
+  tray.setImage(statusImages[isSignInNeeded ? "FAIL" : lastScanStatus]);
+  tray.setToolTip(
+    isSignInNeeded ? `${app.name} isn't reporting to Sprinto` : app.name
+  );
+}
+
+function showSignInNeeded(signInNeeded) {
+  showTrayStatus();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("auth:signInNeeded", signInNeeded);
+  }
+}
+
+// acts on each answer Sprinto gives to a call made with the saved token:
+// { ok: true } or connectionFailure's result (see signInState for when the
+// user is told). Never throws: the API handlers call it before returning
+function noteSprintoAnswer(outcome) {
+  try {
+    const update = updateSignInNeeded(settings, outcome);
+    if (!update) return;
+    const { signInNeeded, notify, openWindow } = update;
+    if (signInNeeded) {
+      log.warn(`Sprinto refused the saved token: ${signInNeeded.code || "no reason given"}`);
+    }
+    showSignInNeeded(signInNeeded);
+    if (openWindow) mainWindow = focusOrCreateWindow(mainWindow);
+    if (notify && Notification.isSupported()) {
+      const note = new Notification({
+        title: `${app.name} isn't reporting to Sprinto`,
+        body: describeSignInReason(signInNeeded.code).message,
+      });
+      note.on("click", () => {
+        mainWindow = focusOrCreateWindow(mainWindow);
+      });
+      note.show();
+    }
+  } catch (err) {
+    log.error(`sign-in state: ${err.message}`);
+  }
+}
+
+// a new token, or none: whatever Sprinto said about the old one no longer
+// applies
+function forgetSignInNeeded() {
+  if (!getSignInNeeded(settings)) return;
+  clearSignInNeeded(settings);
+  showSignInNeeded(null);
+}
+
 // the token only ever goes to a Sprinto regional host, whatever is stored
 // in settings (an older build may have saved another URL from /connect)
 function checkedBaseUrl(baseUrl, caller) {
@@ -714,6 +775,7 @@ ipcMain.on("get:app:name", (event, arg) => {
 ipcMain.on("auth:storeToken", (event, token) => {
   try {
     AuthService.storeAccessToken(token);
+    forgetSignInNeeded();
     event.returnValue = true;
   } catch (err) {
     log.error("auth:storeToken crash", err);
@@ -723,6 +785,7 @@ ipcMain.on("auth:storeToken", (event, token) => {
 ipcMain.on("auth:logout", (event) => {
   try {
     AuthService.logout();
+    forgetSignInNeeded();
     event.returnValue = true;
   } catch (err) {
     log.error("auth:logout crash", err);
@@ -730,15 +793,17 @@ ipcMain.on("auth:logout", (event) => {
 });
 
 // checks the saved token with Sprinto after an app update; never rejects
-ipcMain.handle("auth:verifyStoredToken", (event, savedBaseUrl) =>
-  verifyStoredToken({
+ipcMain.handle("auth:verifyStoredToken", async (event, savedBaseUrl) => {
+  const result = await verifyStoredToken({
     apiBaseUrl: checkedBaseUrl(savedBaseUrl, "auth:verifyStoredToken"),
     hasToken: () => AuthService.hasAccessToken(),
     readToken: () => AuthService.getAccessToken(),
     getPolicy: (url, accessToken) => ApiService.getPolicy(url, accessToken),
     log,
-  })
-);
+  });
+  noteSprintoAnswer(result);
+  return result;
+});
 
 // External API calls
 // `handle`, not `on`: this makes a network request, and a sendSync caller
@@ -758,8 +823,11 @@ ipcMain.handle("api:getPolicy", async (event, baseUrl) => {
 
     const apiBaseUrl = checkedBaseUrl(baseUrl, "api:getPolicy");
     if (!apiBaseUrl) return null;
-    return await ApiService.getPolicy(apiBaseUrl, token, isDev);
+    const policy = await ApiService.getPolicy(apiBaseUrl, token, isDev);
+    noteSprintoAnswer({ ok: true });
+    return policy;
   } catch (err) {
+    noteSprintoAnswer(connectionFailure(err));
     return null;
   }
 });
@@ -778,8 +846,10 @@ ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
     const apiBaseUrl = checkedBaseUrl(baseUrl, "api:reportDevice");
     if (!apiBaseUrl) return false;
     await ApiService.reportDevice(apiBaseUrl, token, data, isDev);
+    noteSprintoAnswer({ ok: true });
     return true;
   } catch (err) {
+    noteSprintoAnswer(connectionFailure(err));
     return false;
   }
 });

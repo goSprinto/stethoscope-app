@@ -38,6 +38,10 @@ export async function checkConnectionAfterUpdate(settings, verifyStoredToken) {
 
   if (result.reason === CONNECTION_FAILURE_REASON.REJECTED) {
     settings.delete(CONNECTION_CHECK_PENDING);
+    // a 401 keeps the device connected: the main process has already asked
+    // the user to sign in again (signInState), and the token is retried on
+    // every scan. Only a missing token disconnects it
+    if (result.status === 401) return true;
     settings.set(IS_SPRINTO_APP_CONNECTED, false);
     return false;
   }

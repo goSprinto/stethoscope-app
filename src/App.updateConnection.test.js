@@ -31,12 +31,14 @@ const ipcRenderer = {
   invoke: jest.fn(),
 };
 
+const shell = { openExternal: jest.fn() };
+
 window.require = (name) =>
   ({
     os: { platform: () => "darwin" },
     fs: { readFileSync: jest.fn(), readdirSync: () => [] },
     path: require("path"),
-    electron: { shell: {}, ipcRenderer },
+    electron: { shell, ipcRenderer },
     "electron-store": MemoryStore,
     "@electron/remote": { getGlobal: () => ({ error: jest.fn(), info: jest.fn() }) },
   }[name]);
@@ -79,6 +81,15 @@ async function startUpdatedApp(verifyResult) {
   return app;
 }
 
+// what the main process sends on "auth:signInNeeded"
+const signInNeededFromMain = (signInNeeded) =>
+  ipcRenderer.on.mock.calls
+    .filter(([channel]) => channel === "auth:signInNeeded")
+    .forEach(([, listener]) => listener({}, signInNeeded));
+
+const signInButton = () =>
+  [...container.querySelectorAll("button")].find((b) => b.textContent.trim() === "Sign in again") || null;
+
 const reported = () =>
   ipcRenderer.invoke.mock.calls.some(([channel]) => channel === "api:reportDevice");
 
@@ -117,12 +128,60 @@ describe("App after an update", () => {
     expect(reported()).toBe(true);
   });
 
-  it("disconnects and stops reporting when Sprinto rejects the token", async () => {
+  it("stays connected and asks to sign in again when Sprinto answers 401", async () => {
     const app = await startUpdatedApp({ ok: false, reason: CONNECTION_FAILURE_REASON.REJECTED, status: 401 });
+    await act(async () => signInNeededFromMain({ code: "token_revoked", since: 1, notifiedAt: 1 }));
+
+    expect(stores.settings[SETTINGS.IS_SPRINTO_APP_CONNECTED]).toBe(true);
+    expect(app.state.isSprintoAppConnected).toBe(true);
+    expect(container.textContent).toContain("This device isn't reporting to Sprinto");
+    expect(signInButton()).not.toBeNull();
+  });
+
+  it("disconnects and stops reporting when there is no saved token", async () => {
+    const app = await startUpdatedApp({ ok: false, reason: CONNECTION_FAILURE_REASON.REJECTED });
 
     expect(stores.settings[SETTINGS.IS_SPRINTO_APP_CONNECTED]).toBe(false);
     expect(app.state.isSprintoAppConnected).toBe(false);
     await act(() => app.onScanComplete(scanPayload));
     expect(reported()).toBe(false);
+  });
+});
+
+describe("App when Sprinto refuses the token", () => {
+  it("shows the reason and a Sign in again button that opens the connect page", async () => {
+    await startUpdatedApp({ ok: true });
+    await act(async () => signInNeededFromMain({ code: "token_revoked", since: 1, notifiedAt: 1 }));
+
+    expect(container.querySelector("[data-testid=sign-in-reason]").textContent).toBe(
+      "This device is no longer connected to Sprinto. Sign in again to resume reporting."
+    );
+    await act(async () => signInButton().click());
+    expect(shell.openExternal).toHaveBeenCalledWith(
+      "https://app.sprinto.com/app/intranet/endpointScanLogs?connectSprintoApp=true"
+    );
+  });
+
+  it("points an offboarded person to their admin, with no button", async () => {
+    await startUpdatedApp({ ok: true });
+    await act(async () => signInNeededFromMain({ code: "user_inactive", since: 1, notifiedAt: 1 }));
+
+    expect(container.textContent).toContain("Contact your admin");
+    expect(signInButton()).toBeNull();
+  });
+
+  it("shows the state saved before the app started", async () => {
+    stores.settings[SETTINGS.SIGN_IN_NEEDED] = { code: "org_deactivated", since: 1, notifiedAt: 1 };
+    await startUpdatedApp({ ok: true });
+
+    expect(container.textContent).toContain("Your organisation's Sprinto account is inactive");
+  });
+
+  it("goes back to the device view once Sprinto accepts the token", async () => {
+    await startUpdatedApp({ ok: true });
+    await act(async () => signInNeededFromMain({ code: "token_revoked", since: 1, notifiedAt: 1 }));
+    await act(async () => signInNeededFromMain(null));
+
+    expect(container.textContent).not.toContain("This device isn't reporting to Sprinto");
   });
 });

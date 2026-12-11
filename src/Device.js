@@ -467,7 +467,7 @@ class Device extends Component {
                     size="15px"
                     variant={VARIANTS.BLOCK}
                   />{" "}
-                  <span>Policy is not loaded. Please try again later. Refresh the application.</span>
+                  <span>Couldn&apos;t load the policy from Sprinto. It will be tried again on the next scan.</span>
                 </strong>
             </div>
           )}
