@@ -184,7 +184,7 @@ describe('Linux screen lock resolvers', () => {
   })
 
   it('fails an unknown desktop without reading anything', async () => {
-    process.env.XDG_CURRENT_DESKTOP = 'Unity:Unity7:ubuntu'
+    process.env.XDG_CURRENT_DESKTOP = 'LXQt'
     scripts({})
     expect(await verdicts()).toEqual({ delay: -1, lock: false, idle900: false })
     expect(ranScripts()).toEqual([])
