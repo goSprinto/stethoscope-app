@@ -156,7 +156,14 @@ export default {
     // For linux, use the distro id to get the correct version
     // to compare against
     if (platform === 'linux') {
-      platform = system.distroId || 'unknown';
+      // no distro ID means /etc/os-release could not be read; without this the
+      // 'unknown' platform below returns UNKNOWN, which the policy rolls up as
+      // a pass. Distros we read but don't score still return UNKNOWN.
+      if (!system.distroId) {
+        markUnreadable(context, 'osVersion', reasonFrom(result))
+        return false
+      }
+      platform = system.distroId;
       if (platform === "manjaro") {
         version = system.lsb_version;
       }

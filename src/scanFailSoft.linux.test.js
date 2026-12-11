@@ -110,6 +110,19 @@ describe('a Linux scan with a missing command', () => {
     ]))
   })
 
+  it('fails the OS version, not UNKNOWN, when /etc/os-release cannot be read', async () => {
+    // shelljs `cat` prints nothing for a missing or unreadable file
+    mockShell.run = fakeShell({ ...FEDORA, 'cat /etc/os-release': '' })
+
+    const scan = await scanAsApp(request)
+
+    expect(scan.data.policy.validate.osVersion).toBe('FAIL')
+    expect(scan.data.policy.validate.status).toBe('FAIL')
+    expect(scan.extensions.unreadable).toEqual(expect.arrayContaining([
+      expect.objectContaining({ check: 'osVersion' })
+    ]))
+  })
+
   it('reads Debian and Kali versions without the newline or closing quote', async () => {
     const debian = {
       ...FEDORA,

@@ -9,6 +9,8 @@ const LABELS = {
   screenLock: "Screen lock",
   screenIdle: "Auto lock",
   antivirus: "Antivirus",
+  // the whole policy check threw
+  validate: "Security checks",
 };
 
 export const readingLabel = (check) => LABELS[check] || check;

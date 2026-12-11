@@ -66,11 +66,14 @@ export function unreadableReadings(context) {
 }
 
 // the scan's unreadable list: what resolvers recorded, plus any GraphQL field
-// that still threw (named by the last part of its path)
+// that still threw (named by the last field in its path, skipping list
+// indexes, which mean nothing to the user)
 export function collectUnreadable(context, errors = []) {
   const unreadable = unreadableReadings(context);
   (errors || []).forEach((error) => {
-    const check = ((error && error.path) || []).slice(-1)[0];
+    const check = ((error && error.path) || [])
+      .filter((segment) => typeof segment !== "number")
+      .slice(-1)[0];
     if (check !== undefined && !unreadable.some((u) => u.check === String(check))) {
       unreadable.push({ check: String(check), reason: READ_FAILURE_REASON.NOT_CHECKED });
     }
