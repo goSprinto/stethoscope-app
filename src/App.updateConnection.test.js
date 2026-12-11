@@ -174,7 +174,7 @@ describe("App when Sprinto refuses the token", () => {
     stores.settings[SETTINGS.SIGN_IN_NEEDED] = { code: "org_deactivated", since: 1, notifiedAt: 1 };
     await startUpdatedApp({ ok: true });
 
-    expect(container.textContent).toContain("Your organisation's Sprinto account is inactive");
+    expect(container.textContent).toContain("Your organization's Sprinto account is inactive");
   });
 
   it("goes back to the device view once Sprinto accepts the token", async () => {

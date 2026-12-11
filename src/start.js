@@ -42,14 +42,10 @@ import AutoLauncher from "./AutoLauncher";
 import updateInit from "./updater";
 import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
-import verifyConnection, { connectionFailure } from "./lib/verifyConnection";
+import verifyConnection from "./lib/verifyConnection";
 import verifyStoredToken from "./lib/verifyStoredToken";
-import {
-  updateSignInNeeded,
-  getSignInNeeded,
-  clearSignInNeeded,
-} from "./lib/signInState";
-import describeSignInReason from "./lib/signInReasons";
+import { getSignInNeeded } from "./lib/signInState";
+import createSignInNotice from "./lib/signInNotice";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
@@ -554,42 +550,31 @@ function showSignInNeeded(signInNeeded) {
   }
 }
 
-// acts on each answer Sprinto gives to a call made with the saved token:
-// { ok: true } or connectionFailure's result (see signInState for when the
-// user is told). Never throws: the API handlers call it before returning
-function noteSprintoAnswer(outcome) {
-  try {
-    const update = updateSignInNeeded(settings, outcome);
-    if (!update) return;
-    const { signInNeeded, notify, openWindow } = update;
-    if (signInNeeded) {
-      // no "token:" before the code: the log redaction would hide it
-      log.warn(`Sprinto refused the saved token (${signInNeeded.code || "no reason given"})`);
-    }
-    showSignInNeeded(signInNeeded);
-    if (openWindow) mainWindow = focusOrCreateWindow(mainWindow);
-    if (notify && Notification.isSupported()) {
-      const note = new Notification({
-        title: `${app.name} isn't reporting to Sprinto`,
-        body: describeSignInReason(signInNeeded.code).message,
-      });
-      note.on("click", () => {
-        mainWindow = focusOrCreateWindow(mainWindow);
-      });
-      note.show();
-    }
-  } catch (err) {
-    log.error(`sign-in state: ${err.message}`);
-  }
+// held here, not in a local: Electron can collect a Notification that
+// nothing references, and its click would then do nothing
+let signInNotification = null;
+
+function showSignInNotification(body) {
+  if (!Notification.isSupported()) return;
+  signInNotification = new Notification({
+    title: `${app.name} isn't reporting to Sprinto`,
+    body,
+  });
+  signInNotification.on("click", () => {
+    mainWindow = focusOrCreateWindow(mainWindow);
+  });
+  signInNotification.show();
 }
 
-// a new token, or none: whatever Sprinto said about the old one no longer
-// applies
-function forgetSignInNeeded() {
-  if (!getSignInNeeded(settings)) return;
-  clearSignInNeeded(settings);
-  showSignInNeeded(null);
-}
+const signInNotice = createSignInNotice({
+  settings,
+  log,
+  showState: showSignInNeeded,
+  openWindow: () => {
+    mainWindow = focusOrCreateWindow(mainWindow);
+  },
+  showNotification: showSignInNotification,
+});
 
 // the token only ever goes to a Sprinto regional host, whatever is stored
 // in settings (an older build may have saved another URL from /connect)
@@ -646,6 +631,10 @@ function enableAppDebugger() {
     mainWindow.setResizable(true);
   }
 }
+
+// Windows shows a notification only for an app ID that a Start menu shortcut
+// carries; the NSIS installer stamps its shortcut with the build's appId
+if (IS_WIN) app.setAppUserModelId("com.sprinto.drsprinto");
 
 const gotTheLock = app.requestSingleInstanceLock();
 
@@ -776,7 +765,7 @@ ipcMain.on("get:app:name", (event, arg) => {
 ipcMain.on("auth:storeToken", (event, token) => {
   try {
     AuthService.storeAccessToken(token);
-    forgetSignInNeeded();
+    signInNotice.forget();
     event.returnValue = true;
   } catch (err) {
     log.error("auth:storeToken crash", err);
@@ -786,7 +775,7 @@ ipcMain.on("auth:storeToken", (event, token) => {
 ipcMain.on("auth:logout", (event) => {
   try {
     AuthService.logout();
-    forgetSignInNeeded();
+    signInNotice.forget();
     event.returnValue = true;
   } catch (err) {
     log.error("auth:logout crash", err);
@@ -802,7 +791,7 @@ ipcMain.handle("auth:verifyStoredToken", async (event, savedBaseUrl) => {
     getPolicy: (url, accessToken) => ApiService.getPolicy(url, accessToken),
     log,
   });
-  noteSprintoAnswer(result);
+  signInNotice.note(result);
   return result;
 });
 
@@ -824,11 +813,10 @@ ipcMain.handle("api:getPolicy", async (event, baseUrl) => {
 
     const apiBaseUrl = checkedBaseUrl(baseUrl, "api:getPolicy");
     if (!apiBaseUrl) return null;
-    const policy = await ApiService.getPolicy(apiBaseUrl, token, isDev);
-    noteSprintoAnswer({ ok: true });
-    return policy;
+    return await signInNotice.watch(() =>
+      ApiService.getPolicy(apiBaseUrl, token, isDev)
+    );
   } catch (err) {
-    noteSprintoAnswer(connectionFailure(err));
     return null;
   }
 });
@@ -846,11 +834,11 @@ ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
     const data = { ...result, device };
     const apiBaseUrl = checkedBaseUrl(baseUrl, "api:reportDevice");
     if (!apiBaseUrl) return false;
-    await ApiService.reportDevice(apiBaseUrl, token, data, isDev);
-    noteSprintoAnswer({ ok: true });
+    await signInNotice.watch(() =>
+      ApiService.reportDevice(apiBaseUrl, token, data, isDev)
+    );
     return true;
   } catch (err) {
-    noteSprintoAnswer(connectionFailure(err));
     return false;
   }
 });

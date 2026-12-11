@@ -49,7 +49,7 @@ const REASONS = {
   },
   [ORG_DEACTIVATED]: {
     message:
-      "Your organisation's Sprinto account is inactive. Contact your admin.",
+      "Your organization's Sprinto account is inactive. Contact your admin.",
     canSignIn: false,
   },
 };
