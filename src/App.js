@@ -17,6 +17,7 @@ import yaml from "js-yaml";
 import "./App.css";
 import ConnectToSprintoApp from "./components/ConnectToSprintoApp";
 import OfflineSprintoApp from "./components/OfflineSprintoApp";
+import SignInAgain from "./components/SignInAgain";
 import {
   updateLastRunAppVersion,
   checkConnectionAfterUpdate,
@@ -74,6 +75,8 @@ class App extends Component {
     showDescription: false,
     // app base URL
     sprintoAPPBaseUrl: null,
+    // Sprinto refused the saved token (signInState)
+    signInNeeded: null,
   };
 
   componentWillUnmount = () => {
@@ -111,7 +114,12 @@ class App extends Component {
       policyLastSyncedOn,
       isSprintoAppConnected: settings.get("isSprintoAppConnected", false),
       firstName: settings.get("firstName", null),
+      signInNeeded: settings.get(SETTINGS.SIGN_IN_NEEDED, null),
     });
+    // the main process sees each answer from Sprinto
+    ipcRenderer.on("auth:signInNeeded", (event, signInNeeded) =>
+      this.setState({ signInNeeded })
+    );
 
     // Set baseUrl if not set in connect Flow. A stored URL that isn't a
     // Sprinto regional host (saved by an older build, V8-2208) logs the device
@@ -621,6 +629,7 @@ class App extends Component {
       isSprintoAppConnected,
       firstName,
       offline,
+      signInNeeded,
     } = this.state;
 
     const isDev = ipcRenderer.sendSync("get:env:isDev");
@@ -691,6 +700,16 @@ class App extends Component {
             device={device}
           />
         </>
+      );
+    }
+
+    if (isSprintoAppConnected && signInNeeded) {
+      content = (
+        <SignInAgain
+          code={signInNeeded.code}
+          redirectURI={deviceConnectAppURI}
+          onClickOpen={this.handleOpenExternalForRegister}
+        />
       );
     }
 

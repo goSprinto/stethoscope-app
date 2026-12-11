@@ -21,6 +21,7 @@ import {
   dialog,
   ipcMain,
   nativeImage,
+  Notification,
   session,
   Tray,
   shell,
@@ -43,6 +44,8 @@ import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
 import verifyConnection from "./lib/verifyConnection";
 import verifyStoredToken from "./lib/verifyStoredToken";
+import { getSignInNeeded } from "./lib/signInState";
+import createSignInNotice from "./lib/signInNotice";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
@@ -94,6 +97,8 @@ const disableAutomaticScanning = settings.get("disableAutomaticScanning");
 
 let mainWindow;
 let tray;
+// the last scan's result, for the tray icon
+let lastScanStatus = "PASS";
 const appStartTime = Date.now();
 let server;
 let updater;
@@ -280,6 +285,7 @@ async function createWindow(show = true) {
   if (tray) tray.destroy();
 
   tray = new Tray(statusImages.PASS);
+  showTrayStatus();
   tray.setContextMenu(
     initMenu(mainWindow, app, focusOrCreateWindow, updater, log)
   );
@@ -293,11 +299,8 @@ async function createWindow(show = true) {
   // these methods allow express to update app state
   const appHooksForServer = {
     setScanStatus(status = "PASS") {
-      let next = statusImages.PASS;
-      if (status in statusImages) {
-        next = statusImages[status];
-      }
-      tray.setImage(next);
+      lastScanStatus = status in statusImages ? status : "PASS";
+      showTrayStatus();
     },
     requestUpdate() {
       updater.checkForUpdates();
@@ -529,6 +532,58 @@ function confirmDialog({ title, message, detail, confirmLabel }) {
   });
 }
 
+// a refused token outranks the scan result: the warning icon stays until
+// Sprinto accepts the token again
+function showTrayStatus() {
+  if (!tray || tray.isDestroyed()) return;
+  const isSignInNeeded = !!getSignInNeeded(settings);
+  tray.setImage(statusImages[isSignInNeeded ? "FAIL" : lastScanStatus]);
+  tray.setToolTip(
+    isSignInNeeded ? `${app.name} isn't reporting to Sprinto` : app.name
+  );
+}
+
+function showSignInNeeded(signInNeeded) {
+  showTrayStatus();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("auth:signInNeeded", signInNeeded);
+  }
+}
+
+// held here, not in a local: Electron can collect a Notification that
+// nothing references, and its click would then do nothing
+let signInNotification = null;
+
+function showSignInNotification(body) {
+  if (!Notification.isSupported()) {
+    log.warn("sign-in notification: not supported on this system");
+    return;
+  }
+  signInNotification = new Notification({
+    title: `${app.name} isn't reporting to Sprinto`,
+    body,
+  });
+  signInNotification.on("click", () => {
+    mainWindow = focusOrCreateWindow(mainWindow);
+  });
+  // the OS can refuse silently (notifications turned off, or an unsigned
+  // build on macOS); without this the log can't tell it from never sent
+  signInNotification.on("failed", (event, error) => {
+    log.warn(`sign-in notification: refused by the OS: ${error}`);
+  });
+  signInNotification.show();
+}
+
+const signInNotice = createSignInNotice({
+  settings,
+  log,
+  showState: showSignInNeeded,
+  openWindow: () => {
+    mainWindow = focusOrCreateWindow(mainWindow);
+  },
+  showNotification: showSignInNotification,
+});
+
 // the token only ever goes to a Sprinto regional host, whatever is stored
 // in settings (an older build may have saved another URL from /connect)
 function checkedBaseUrl(baseUrl, caller) {
@@ -584,6 +639,10 @@ function enableAppDebugger() {
     mainWindow.setResizable(true);
   }
 }
+
+// Windows shows a notification only for an app ID that a Start menu shortcut
+// carries; the NSIS installer stamps its shortcut with the build's appId
+if (IS_WIN) app.setAppUserModelId("com.sprinto.drsprinto");
 
 const gotTheLock = app.requestSingleInstanceLock();
 
@@ -714,6 +773,7 @@ ipcMain.on("get:app:name", (event, arg) => {
 ipcMain.on("auth:storeToken", (event, token) => {
   try {
     AuthService.storeAccessToken(token);
+    signInNotice.forget();
     event.returnValue = true;
   } catch (err) {
     log.error("auth:storeToken crash", err);
@@ -723,6 +783,7 @@ ipcMain.on("auth:storeToken", (event, token) => {
 ipcMain.on("auth:logout", (event) => {
   try {
     AuthService.logout();
+    signInNotice.forget();
     event.returnValue = true;
   } catch (err) {
     log.error("auth:logout crash", err);
@@ -730,15 +791,17 @@ ipcMain.on("auth:logout", (event) => {
 });
 
 // checks the saved token with Sprinto after an app update; never rejects
-ipcMain.handle("auth:verifyStoredToken", (event, savedBaseUrl) =>
-  verifyStoredToken({
+ipcMain.handle("auth:verifyStoredToken", async (event, savedBaseUrl) => {
+  const result = await verifyStoredToken({
     apiBaseUrl: checkedBaseUrl(savedBaseUrl, "auth:verifyStoredToken"),
     hasToken: () => AuthService.hasAccessToken(),
     readToken: () => AuthService.getAccessToken(),
     getPolicy: (url, accessToken) => ApiService.getPolicy(url, accessToken),
     log,
-  })
-);
+  });
+  signInNotice.note(result);
+  return result;
+});
 
 // External API calls
 // `handle`, not `on`: this makes a network request, and a sendSync caller
@@ -758,7 +821,9 @@ ipcMain.handle("api:getPolicy", async (event, baseUrl) => {
 
     const apiBaseUrl = checkedBaseUrl(baseUrl, "api:getPolicy");
     if (!apiBaseUrl) return null;
-    return await ApiService.getPolicy(apiBaseUrl, token, isDev);
+    return await signInNotice.watch(() =>
+      ApiService.getPolicy(apiBaseUrl, token, isDev)
+    );
   } catch (err) {
     return null;
   }
@@ -777,7 +842,9 @@ ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
     const data = { ...result, device };
     const apiBaseUrl = checkedBaseUrl(baseUrl, "api:reportDevice");
     if (!apiBaseUrl) return false;
-    await ApiService.reportDevice(apiBaseUrl, token, data, isDev);
+    await signInNotice.watch(() =>
+      ApiService.reportDevice(apiBaseUrl, token, data, isDev)
+    );
     return true;
   } catch (err) {
     return false;

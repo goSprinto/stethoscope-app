@@ -24,7 +24,7 @@ describe("verifyStoredToken", () => {
     expect(d.getPolicy).toHaveBeenCalledWith(API_BASE_URL, STORED_TOKEN);
   });
 
-  it("disconnects on a 401 from Sprinto", async () => {
+  it("reports a 401 from Sprinto as rejected", async () => {
     const d = deps({ getPolicy: async () => { throw httpError(401); } });
     await expect(verifyStoredToken(d)).resolves.toEqual({
       ok: false,

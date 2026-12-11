@@ -74,9 +74,17 @@ describe("checkConnectionAfterUpdate", () => {
     expect(verifyStoredToken).toHaveBeenCalledTimes(1);
   });
 
-  it("disconnects when Sprinto rejects the token", async () => {
+  it("stays connected and stops checking when Sprinto answers 401, so the user can sign in again", async () => {
     const settings = afterUpdate();
     const verifyStoredToken = async () => ({ ok: false, reason: CONNECTION_FAILURE_REASON.REJECTED, status: 401 });
+    await expect(checkConnectionAfterUpdate(settings, verifyStoredToken)).resolves.toBe(true);
+    expect(settings.data[IS_SPRINTO_APP_CONNECTED]).toBe(true);
+    expect(settings.data[CONNECTION_CHECK_PENDING]).toBeUndefined();
+  });
+
+  it("disconnects when there is no saved token", async () => {
+    const settings = afterUpdate();
+    const verifyStoredToken = async () => ({ ok: false, reason: CONNECTION_FAILURE_REASON.REJECTED });
     await expect(checkConnectionAfterUpdate(settings, verifyStoredToken)).resolves.toBe(false);
     expect(settings.data[IS_SPRINTO_APP_CONNECTED]).toBe(false);
     expect(settings.data[CONNECTION_CHECK_PENDING]).toBeUndefined();

@@ -1,4 +1,4 @@
-import verifyConnection from "./verifyConnection";
+import verifyConnection, { connectionFailure } from "./verifyConnection";
 
 const httpError = (status) => Object.assign(new Error(`HTTP error ${status}`), { response: { status } });
 
@@ -23,5 +23,31 @@ describe("verifyConnection", () => {
     const result = await verifyConnection(getPolicy, "u", "t");
     expect(result.ok).toBe(false);
     expect(result.reason).toBe("unreachable");
+  });
+});
+
+describe("connectionFailure", () => {
+  const refusal = (status, body) =>
+    Object.assign(new Error(`HTTP error ${status}`), { response: { status, data: body } });
+
+  it("keeps the refusal code Sprinto sends with a 401", () => {
+    const err = refusal(401, { success: false, error: { message: "Invalid request for unknown device", code: "token_revoked" } });
+    expect(connectionFailure(err)).toEqual({ ok: false, reason: "rejected", status: 401, code: "token_revoked" });
+  });
+
+  it("has no code when an older server sends only a message", () => {
+    const err = refusal(401, { success: false, error: { message: "Invalid request for unknown device" } });
+    expect(connectionFailure(err)).toEqual({ ok: false, reason: "rejected", status: 401 });
+  });
+
+  it.each([
+    ["a 503 asking to retry", refusal(503, { success: false, error: { message: "Try again shortly" } })],
+    ["a body that isn't JSON", refusal(502, "<html>Bad gateway</html>")],
+    ["a network error", new TypeError("fetch failed")],
+    ["no error at all", undefined],
+  ])("reports %s as unreachable", (_, err) => {
+    const failure = connectionFailure(err);
+    expect(failure.reason).toBe("unreachable");
+    expect(failure.code).toBeUndefined();
   });
 });
