@@ -135,3 +135,32 @@ describe('Windows applications resolver', () => {
     expect(result[0].reason).toEqual("OUT_OF_DATE")
  })
 })
+
+describe('Windows screen lock resolvers', () => {
+  const fs = require('fs')
+  const path = require('path')
+  const fixture = (name) =>
+    fs.readFileSync(path.join(__dirname, '../../__tests__/fixtures/screen-lock/win32', name), 'utf8')
+
+  const scripts = (overrides = {}) => (file) => {
+    const results = {
+      os: { system: { platform: 'Microsoft Windows 11 Pro' } },
+      screensaver: { screensaverEnabled: 'False', screenlockEnabled: 'False', screenlockDelay: '600' },
+      'screen-lock': { lock: { inactivity: fixture('reg-inactivity-900.txt') } },
+      ...overrides
+    }
+    return Promise.resolve(results[file])
+  }
+
+  it('passes an Intune or GPO inactivity limit of 15 minutes', async () => {
+    kmd.mockImplementation(scripts())
+    expect(await WindowsSecurity.screenLock(null, {}, {})).toBe(true)
+    expect(await WindowsSecurity.screenIdle(null, { screenIdle: '<=900' }, {})).toBe(true)
+  })
+
+  it('fails, without throwing, when nothing could be read', async () => {
+    kmd.mockImplementation(scripts({ screensaver: true, 'screen-lock': true }))
+    expect(await WindowsSecurity.screenLock(null, {}, {})).toBe(false)
+    expect(await WindowsSecurity.screenIdle(null, { screenIdle: '<=900' }, {})).toBe(false)
+  })
+})
