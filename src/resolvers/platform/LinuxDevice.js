@@ -1,6 +1,20 @@
 import kmd from '../../lib/kmd'
+import { linuxScreenLock, sessionDesktop } from '../../lib/screenLock/linux'
 import linuxFriendlyName from './LinuxDeviceName'
 import applicationRunningFilter from '../../lib/applicationRunningFilter'
+
+// the session's desktop, and the lock time with the values its reader used.
+// Only the reader of that desktop runs. Debug info and /raw show this too,
+// as no top-level script reads the screen lock on Linux.
+export async function linuxScreenLockReport (context = {}) {
+  let { desktop, kind } = sessionDesktop(process.env)
+  if (!desktop) {
+    const logind = await kmd('session-desktop', context)
+    ;({ desktop, kind } = sessionDesktop({}, logind && logind.session && logind.session.desktop))
+  }
+  const settings = kind ? await kmd(`screen-lock/${kind}`, context) : null
+  return { desktop, ...linuxScreenLock(kind, settings && settings.screen) }
+}
 
 export default {
   async friendlyName (root, args, context) {
@@ -19,16 +33,16 @@ export default {
     return volumes
   },
 
+  // seconds until the screen locks, -1 when it never locks, the desktop is
+  // unknown, or nothing could be read. Never throws: an error here would fail
+  // the whole scan query.
   async screenLockDelay (root, args, context) {
-    const settings = await kmd('screen', context)
-
-    // idle-delay is the time for the session to become
-    // idle.
-    // lock-delay is time since the session becomes idle
-    // and the screensaver comes on.
-    const { lockDelay, idleDelay } = settings.screen
-    return parseInt(idleDelay, 10) + parseInt(lockDelay, 10)
-
+    try {
+      return (await linuxScreenLockReport(context)).lockSeconds
+    } catch (e) {
+      console.error('linuxDevice:screenLockDelay', e)
+      return -1
+    }
   },
 
   async antivirus (root, args, context) {

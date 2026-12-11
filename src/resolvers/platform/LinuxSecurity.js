@@ -4,6 +4,7 @@ import kmd from '../../lib/kmd'
 import sanitizeDebianVersionString from '../../lib/sanitizeDebianVersionString'
 import LinuxDevice from './LinuxDevice'
 import { appNameMatches } from '../../lib/appPolicy'
+import { lockSecondsWithin } from '../../lib/screenLock/common'
 
 export default {
   async firewall (root, args, context) {
@@ -35,27 +36,13 @@ export default {
   },
 
   async screenLock (root, args, context) {
-    const settings = await kmd('screen', context)
-    // screen will lock if the session is set to go 
-    // idle with an idle-delay > 0 and the lock is enabled.
-    const idleEnabled = parseInt(settings.screen.idleDelay, 10) > 0
-    const lockEnabled = settings.screen.lockEnabled === 'true'
-    return idleEnabled && lockEnabled
+    const lockSeconds = await LinuxDevice.screenLockDelay(root, args, context)
+    return lockSeconds > 0
   },
 
   async screenIdle (root, args, context) {
-    const settings = await kmd('screen', context)
-
-    const { screenIdle } = args
-    const { lockDelay, idleDelay } = settings.screen
-    // lock-delay is time since the session becomes idle
-    // and the screensaver comes on.
-    const totalDelay = parseInt(idleDelay, 10) + parseInt(lockDelay, 10)
-    const delayOk = semver.satisfies(semver.coerce(totalDelay.toString()), screenIdle)
-
-    const idleOk = await this.screenLock(root, args, context)
-
-    return delayOk && idleOk
+    const lockSeconds = await LinuxDevice.screenLockDelay(root, args, context)
+    return lockSecondsWithin(lockSeconds, args.screenIdle)
   },
 
   async applications (root, appsToValidate, context) {

@@ -1,0 +1,67 @@
+{
+  "1.28-defaults": {
+    "lockdown": [
+      "org.mate.lockdown disable-lock-screen false"
+    ],
+    "screensaver": [
+      "org.mate.screensaver idle-activation-enabled true",
+      "org.mate.screensaver lock-delay 0",
+      "org.mate.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.mate.session idle-delay 5"
+    ]
+  },
+  "idle-10-delay-2": {
+    "lockdown": [
+      "org.mate.lockdown disable-lock-screen false"
+    ],
+    "screensaver": [
+      "org.mate.screensaver idle-activation-enabled true",
+      "org.mate.screensaver lock-delay 2",
+      "org.mate.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.mate.session idle-delay 10"
+    ]
+  },
+  "idle-activation-off": {
+    "lockdown": [
+      "org.mate.lockdown disable-lock-screen false"
+    ],
+    "screensaver": [
+      "org.mate.screensaver idle-activation-enabled false",
+      "org.mate.screensaver lock-delay 2",
+      "org.mate.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.mate.session idle-delay 10"
+    ]
+  },
+  "lock-off": {
+    "lockdown": [
+      "org.mate.lockdown disable-lock-screen false"
+    ],
+    "screensaver": [
+      "org.mate.screensaver idle-activation-enabled true",
+      "org.mate.screensaver lock-delay 0",
+      "org.mate.screensaver lock-enabled false"
+    ],
+    "session": [
+      "org.mate.session idle-delay 5"
+    ]
+  },
+  "lock-screen-disabled": {
+    "lockdown": [
+      "org.mate.lockdown disable-lock-screen true"
+    ],
+    "screensaver": [
+      "org.mate.screensaver idle-activation-enabled true",
+      "org.mate.screensaver lock-delay 2",
+      "org.mate.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.mate.session idle-delay 10"
+    ]
+  }
+}

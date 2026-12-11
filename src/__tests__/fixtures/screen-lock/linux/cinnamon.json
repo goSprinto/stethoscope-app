@@ -1,0 +1,42 @@
+{
+  "6.6-defaults": {
+    "screensaver": [
+      "org.cinnamon.desktop.screensaver idle-activation-enabled true",
+      "org.cinnamon.desktop.screensaver lock-delay uint32 0",
+      "org.cinnamon.desktop.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.cinnamon.desktop.session idle-delay uint32 900"
+    ]
+  },
+  "idle-600-delay-30": {
+    "screensaver": [
+      "org.cinnamon.desktop.screensaver idle-activation-enabled true",
+      "org.cinnamon.desktop.screensaver lock-delay uint32 30",
+      "org.cinnamon.desktop.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.cinnamon.desktop.session idle-delay uint32 600"
+    ]
+  },
+  "idle-never": {
+    "screensaver": [
+      "org.cinnamon.desktop.screensaver idle-activation-enabled true",
+      "org.cinnamon.desktop.screensaver lock-delay uint32 30",
+      "org.cinnamon.desktop.screensaver lock-enabled true"
+    ],
+    "session": [
+      "org.cinnamon.desktop.session idle-delay uint32 0"
+    ]
+  },
+  "lock-off": {
+    "screensaver": [
+      "org.cinnamon.desktop.screensaver idle-activation-enabled true",
+      "org.cinnamon.desktop.screensaver lock-delay uint32 30",
+      "org.cinnamon.desktop.screensaver lock-enabled false"
+    ],
+    "session": [
+      "org.cinnamon.desktop.session idle-delay uint32 900"
+    ]
+  }
+}
