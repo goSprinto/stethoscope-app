@@ -563,7 +563,8 @@ function noteSprintoAnswer(outcome) {
     if (!update) return;
     const { signInNeeded, notify, openWindow } = update;
     if (signInNeeded) {
-      log.warn(`Sprinto refused the saved token: ${signInNeeded.code || "no reason given"}`);
+      // no "token:" before the code: the log redaction would hide it
+      log.warn(`Sprinto refused the saved token (${signInNeeded.code || "no reason given"})`);
     }
     showSignInNeeded(signInNeeded);
     if (openWindow) mainWindow = focusOrCreateWindow(mainWindow);
