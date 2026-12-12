@@ -22,7 +22,8 @@ export const startLocalApi = async () => {
     confirmConnect: jest.fn(async () => {}),
     verifyConnection: jest.fn(async () => ({ ok: true })),
     showConnectError: jest.fn(),
-    confirmDisconnect: jest.fn(async () => {})
+    confirmDisconnect: jest.fn(async () => {}),
+    setScanStatus: jest.fn()
   }
   delete process.env.STETHOSCOPE_ENV
   const startServer = require('../server').default

@@ -13,7 +13,9 @@ const MacDevice = {
     //const hardwareModel = result.system.hardwareVersion
     //return macFriendlyName(hardwareModel)
 
-    return result.system.modelName + " (" + result.system.hardwareVersion + ")";
+    const system = result?.system;
+    if (!system) return null;
+    return system.modelName + " (" + system.hardwareVersion + ")";
   },
 
   async disks(root, args, context) {
@@ -56,7 +58,7 @@ const MacDevice = {
   async antivirus(root, args, context) {
     // Here check for XProtect antivirus
     const result = await kmd("antivirus", context);
-    const XProtectVersion = parseInt(result.xprotectVersion, 10);
+    const XProtectVersion = parseInt(result?.xprotectVersion, 10);
 
     const response = await applicationRunningFilter(args.providers, context);
 

@@ -1,8 +1,10 @@
 import pkg from '../../package.json'
 import NetworkInterface from '../lib/NetworkInterface'
 import Security from './Security'
+import os from 'os'
 import kmd from '../lib/kmd'
-import { ON, OFF, UNKNOWN, UNSUPPORTED, NUDGE, PASS, FAIL } from '../constants'
+import { markUnreadable, readErrorsOf, reasonFrom } from '../lib/readings'
+import { ON, OFF, UNKNOWN, UNSUPPORTED, NUDGE, PASS, FAIL, READ_FAILURE_REASON } from '../constants'
 import { PlatformDevice } from './platform/'
 
 const securityToDeviceStatus = status => {
@@ -25,27 +27,44 @@ const securityToPassFailStatus = status => {
   return UNKNOWN
 }
 
+// a reader that failed returns no `system` block at all
+const systemOf = result => (result && result.system) || {}
+
 const Device = {
   async deviceId (root, args, context) {
     const result = await kmd('hardware', context)
+    const system = systemOf(result)
     const { platform = process.platform } = context
     // Both machineGuid and uuid can be duplicate in windows machines
     // so we use both.
     if (platform === 'win32') {
-      return [result.system.machineGuid, result.system.uuid, result.system.serialNumber].join('|')
-    } else {
-      return result.system.uuid
+      // A failed PowerShell read used to fail the whole scan. Joining what is
+      // left would give this PC a second ID on the server, so report no ID.
+      // The registry read could already fail without failing the scan.
+      const failed = readErrorsOf(result).filter(({ command }) => command !== 'reg')
+      if (failed.length) {
+        markUnreadable(context, 'deviceId', reasonFrom({ readErrors: failed }))
+        return null
+      }
+      return [system.machineGuid, system.uuid, system.serialNumber].join('|')
     }
+
+    if (!system.uuid) {
+      markUnreadable(context, 'deviceId', reasonFrom(result))
+      return null
+    }
+    return system.uuid
   },
 
   async serialNumber (root, args, context) {
     const result = await kmd('hardware', context)
-    return result.system.serialNumber
+    return systemOf(result).serialNumber
   },
 
   async deviceName (root, args, context) {
     const result = await kmd('hostname', context)
-    return result.system.hostname
+    // `hostname` is not installed by default on Arch; Node reads the same name
+    return systemOf(result).hostname || os.hostname() || null
   },
 
   platform (root, args, context = {}) {
@@ -55,18 +74,25 @@ const Device = {
 
   async platformName (root, args, context) {
     const result = await kmd('os', context)
-    return result.system.platform
+    return systemOf(result).platform
   },
 
   async osVersion (root, args, context) {
     const result = await kmd('os', context)
-    const distroId = result.system?.distroId || 'unknown';
-    let version = result.system.version || result.system.lsb_version;
+    const system = systemOf(result)
+    const distroId = system.distroId || 'unknown';
+    let version = system.version || system.lsb_version;
     if(distroId === 'debian'){
-      version = result.system.debian_version;
+      version = system.debian_version;
     }
 
-    const [major, minor, patch = 0] = String(version).split('.')
+    if (!version) {
+      markUnreadable(context, 'osVersion', reasonFrom(result))
+      return null
+    }
+
+    // Fedora reports "39": without the default the version read "39.undefined.0"
+    const [major, minor = 0, patch = 0] = String(version).split('.')
     return `${major}.${minor}.${patch}`
   },
 
@@ -76,18 +102,19 @@ const Device = {
 
   async osBuild (root, args, context) {
     const result = await kmd('os', context)
-    return result.system.build
+    return systemOf(result).build
   },
 
   async osName (root, args, context) {
     const result = await kmd('os', context)
-    return result.system.platform
+    return systemOf(result).platform
   },
 
   async distroName (root, args, context) {
     const result = await kmd('os', context)
-    if ('distroId' in result.system) {
-      return result.system.distroId
+    const system = systemOf(result)
+    if ('distroId' in system) {
+      return system.distroId
     } else {
       return Device.platform(root, args.context)
     }
@@ -95,7 +122,7 @@ const Device = {
 
   async firmwareVersion (root, args, context) {
     const result = await kmd('hardware', context)
-    return result.system.firmwareVersion
+    return systemOf(result).firmwareVersion
   },
 
   friendlyName (root, args, context) {
@@ -108,12 +135,12 @@ const Device = {
 
   async hardwareModel (root, args, context) {
     const result = await kmd('hardware', context)
-    return result.system.hardwareVersion
+    return systemOf(result).hardwareVersion
   },
 
   async hardwareSerial (root, args, context) {
     const result = await kmd('hardware', context)
-    return result.system.serialNumber
+    return systemOf(result).serialNumber
   },
 
   // await kmd('chrome-extensions', context)
@@ -163,23 +190,43 @@ const Device = {
     return pkg.version
   },
 
-  screenLockDelay (root, args, context) {
-    if ('screenLockDelay' in PlatformDevice) {
-      return PlatformDevice.screenLockDelay(root, args, context)
-    }
+  async screenLockDelay (root, args, context) {
+    if (!('screenLockDelay' in PlatformDevice)) return -1
 
-    return -1
+    try {
+      const delay = await PlatformDevice.screenLockDelay(root, args, context)
+      // NaN (e.g. gsettings missing) is not a valid GraphQL Int and failed the
+      // whole query; -1 is what every platform reports when nothing is read
+      if (typeof delay === 'number' && !Number.isInteger(delay)) return -1
+      return delay
+    } catch (e) {
+      console.error('device.screenLockDelay', e)
+      markUnreadable(context, 'screenLock', READ_FAILURE_REASON.NOT_CHECKED)
+      return -1
+    }
   },
 
   security (root, args, context) {
+    // A check that throws here used to fail the whole scan, so nothing was
+    // reported. Report it as off/fail, as when nothing is read, and say why.
+    const guarded = (check, fallback, fn) => async () => {
+      try {
+        return await fn()
+      } catch (e) {
+        console.error(`device.security.${check}`, e)
+        markUnreadable(context, check, READ_FAILURE_REASON.NOT_CHECKED)
+        return fallback
+      }
+    }
+
     return {
-      async antivirus () {
+      antivirus: guarded('antivirus', { status: OFF, activeProviders: [] }, async () => {
         const { status, activeProviders } = await Security.antivirus(root, args.policy, context)
         return {
           status: securityToDeviceStatus(status),
           activeProviders
         }
-      },
+      }),
 
       async firewall () {
         const status = await Security.firewall(root, args, context)
@@ -221,20 +268,20 @@ const Device = {
         return securityToDeviceStatus(status)
       },
 
-      async diskEncryption () {
+      diskEncryption: guarded('diskEncryption', OFF, async () => {
         const status = await Security.diskEncryption(root, args, context)
         return securityToDeviceStatus(status)
-      },
+      }),
 
-      async screenLock () {
+      screenLock: guarded('screenLock', OFF, async () => {
         const status = await Security.screenLock(root, args, context)
         return securityToDeviceStatus(status)
-      },
+      }),
 
-      async screenIdle () {
+      screenIdle: guarded('screenIdle', FAIL, async () => {
         const status = await Security.screenIdle(root, args, context)
         return securityToPassFailStatus(status)
-      },
+      }),
 
       async remoteLogin () {
         const status = await Security.remoteLogin(root, args, context)

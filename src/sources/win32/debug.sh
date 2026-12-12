@@ -1,5 +1,5 @@
 #/usr/bin/env kmd
-exec powershell -NoProfile -NonInteractive 'Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct'
+tryExec powershell -NoProfile -NonInteractive 'Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct'
 save output
 trim
 save debug.avProducts
@@ -8,19 +8,19 @@ remove output
 pathResolve \\bitlocker-status\\bitlocker-status.exe
 save path
 template '{path}'
-exec
+tryExec
 save output
 save debug.bitlocker
 remove output
 remove path
 
-exec powershell -NoProfile -NonInteractive 'Get-CimInstance win32_operatingsystem | select Caption,Version | Format-List'
+tryExec powershell -NoProfile -NonInteractive 'Get-CimInstance win32_operatingsystem | select Caption,Version | Format-List'
 save output
 trim
 save debug.os
 remove output
 
-exec powershell -NoProfile -NonInteractive 'Get-CimInstance win32_desktop | where name -eq (whoami) | Format-List'
+tryExec powershell -NoProfile -NonInteractive 'Get-CimInstance win32_desktop | where name -eq (whoami) | Format-List'
 save output
 trim
 save debug.screensaver

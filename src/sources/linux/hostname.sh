@@ -1,3 +1,3 @@
 #!/usr/bin/env kmd
-exec hostname
+tryExec hostname
 save system.hostname

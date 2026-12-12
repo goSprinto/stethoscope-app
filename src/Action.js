@@ -10,6 +10,7 @@ import Handlebars from "handlebars/dist/handlebars.min.js";
 import "react-modern-drawer/dist/index.css";
 import ReportErrorLog from "./components/reportErrorLog";
 import Button from "./components/Button";
+import { UNREADABLE_SUBTITLE } from "./constants";
 
 const { ipcRenderer } = window.require("electron");
 const appName = ipcRenderer.sendSync("get:app:name");
@@ -189,7 +190,10 @@ class Action extends Component {
   parseSubTitle() {
     const {
       action: { status, subTitle },
+      unreadable,
     } = this.props;
+    // the generic fail text ("System is out of date") would be wrong here
+    if (unreadable) return UNREADABLE_SUBTITLE;
     const template = Handlebars.compile(subTitle);
     const passing = status === "PASS";
     return template({ passing, appName });
@@ -198,7 +202,9 @@ class Action extends Component {
   parseShortDescription() {
     const {
       action: { status, shortDescription },
+      unreadable,
     } = this.props;
+    if (unreadable) return UNREADABLE_SUBTITLE;
     const template = Handlebars.compile(shortDescription);
     const passing = status === "PASS";
     return template({ passing, appName });

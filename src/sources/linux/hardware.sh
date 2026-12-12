@@ -1,5 +1,5 @@
 #!/usr/bin/env kmd
-exec cat /sys/devices/virtual/dmi/id/board_vendor /sys/devices/virtual/dmi/id/board_name /sys/devices/virtual/dmi/id/product_name /etc/machine-id
+tryExec cat /sys/devices/virtual/dmi/id/board_vendor /sys/devices/virtual/dmi/id/board_name /sys/devices/virtual/dmi/id/product_name /etc/machine-id
 save output
 extract (.+)\n
 defaultTo Unavailable

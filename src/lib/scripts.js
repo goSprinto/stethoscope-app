@@ -2,6 +2,7 @@ import { compile, run, setKmdEnv } from "kmd-script/src";
 import path from "path";
 import extend from "extend";
 import { readdirSync, readFileSync } from "fs";
+import { READ_FAILURE_REASON } from "../constants";
 
 const development = process.env.STETHOSCOPE_ENV === "development";
 
@@ -14,6 +15,44 @@ setKmdEnv({
   NODE_ENV: process.env.STETHOSCOPE_ENV,
   NODE_PATH: process.execPath,
 });
+
+// the name a reader shows for a command: its first word, without a path
+// (bitlocker-status.exe is run by its full install path)
+export function commandName(shellStr = "") {
+  const match = String(shellStr).trim().match(/^(?:'([^']*)'|"([^"]*)"|(\S+))/);
+  const first = match ? match[1] || match[2] || match[3] || "" : "";
+  return first.split(/[\\/]/).pop() || "command";
+}
+
+// short, fixed wording: the reason is shown in the app, so it carries no
+// command output (which can hold user or machine names)
+export function describeFailure(error = {}) {
+  if (error.code === "ENOENT") return READ_FAILURE_REASON.NOT_FOUND;
+  if (error.timedOut) return READ_FAILURE_REASON.TIMED_OUT;
+  if (typeof error.code === "number") return `exited with code ${error.code}`;
+  if (typeof error.exitCode === "number") return `exited with code ${error.exitCode}`;
+  return READ_FAILURE_REASON.FAILED;
+}
+
+// kmd's own tryExec returns "" on failure and keeps no trace of why. This one
+// also adds { command, reason } to the script's `readErrors`, so a resolver
+// that finds a value missing can say which command failed. `this` is the
+// script's result object (kmd's pipe calls each step with it).
+const kmdExec = require("kmd-script/src/commands/exec");
+const kmdCommands = require("kmd-script/src/commands");
+
+kmdCommands.tryExec = (defaultShellStr) =>
+  async function (shellStr) {
+    const execStr = shellStr || defaultShellStr;
+    try {
+      return await kmdExec(defaultShellStr)(shellStr);
+    } catch (e) {
+      const failure = { command: commandName(execStr), reason: describeFailure(e) };
+      console.error(`reader: ${failure.command} ${failure.reason}`, e);
+      this.readErrors = (this.readErrors || []).concat(failure);
+      return "";
+    }
+  };
 
 export async function precompile() {
   // list the folder rather than glob it: ( ) in the install path is glob
@@ -32,19 +71,29 @@ export async function precompile() {
   }, {});
 }
 
+// Never throws. A script whose every read failed still returns an object, so
+// resolvers can tell "nothing read" from a value. This used to return `true`,
+// which made every resolver that read `result.system.x` throw and fail the
+// whole scan.
+export async function runScriptFile(filePath, variables = {}) {
+  try {
+    const fn = compile(readFileSync(filePath, "utf8"), variables);
+    const results = await run(fn);
+    return results === undefined || results === null ? {} : results;
+  } catch (e) {
+    console.error(filePath, e);
+    return {
+      readErrors: [{ command: path.basename(filePath, ".sh"), reason: READ_FAILURE_REASON.FAILED }],
+    };
+  }
+}
+
 export async function compileAndRun(kmd, variables = {}) {
   const filePath = path.resolve(
     __dirname,
     `../sources/${process.platform}/${kmd}.sh`
   );
-  try {
-    const fn = compile(readFileSync(filePath, "utf8"), variables);
-    const results = await run(fn);
-    return results;
-  } catch (e) {
-    console.error(filePath, e);
-    return true;
-  }
+  return runScriptFile(filePath, variables);
 }
 
 /**

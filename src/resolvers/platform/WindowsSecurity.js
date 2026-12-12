@@ -14,24 +14,25 @@ export default {
   async remoteLogin(root, args, context) {
     const device = await kmd("os", context);
     // aws workspaces require remote login
-    if (device.system.platform === "awsWorkspace") {
+    if (device?.system?.platform === "awsWorkspace") {
       return false;
     }
 
     const prefs = await kmd("remote-desktop", context);
-    return prefs.sharingPreferences.remoteDesktopDisabled !== "1";
+    return prefs?.sharingPreferences?.remoteDesktopDisabled !== "1";
   },
 
   async diskEncryption(root, args, context) {
     const device = await kmd("os", context);
     // workspaces don't support disk encryption - bail
-    if (device.system.platform === "awsWorkspace") {
+    if (device?.system?.platform === "awsWorkspace") {
       return true;
     }
 
     const disk = await kmd("bitlocker", context);
 
-    return disk.bitlockerStatus && disk.bitlockerStatus === "ON";
+    // a strict boolean: `undefined` (bitlocker-status.exe failed) was a PASS
+    return disk?.bitlockerStatus === "ON";
   },
 
   async screenLock(root, args, context) {

@@ -5,7 +5,7 @@ import { windowsScreenLock } from "../../lib/screenLock/windows";
 export default {
   async friendlyName(root, args, context) {
     const result = await kmd("hardware", context);
-    return result.system.hardwareVersion;
+    return result?.system?.hardwareVersion;
   },
 
   async disks(root, args, context) {
@@ -28,8 +28,8 @@ export default {
   },
 
   async antivirus(root, args, context) {
-    const installedAntivirus = (await kmd("antivirus", context))
-      .antivirusProducts;
+    const installedAntivirus =
+      (await kmd("antivirus", context))?.antivirusProducts || [];
     const activeAntiVirus = installedAntivirus
       .filter(({ productState }) => {
         // Convert productState to Hex of 6 digits. The 3rd character

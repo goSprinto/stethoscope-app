@@ -1,0 +1,10 @@
+
+
+Name               : CONTOSO\pat
+ScreenSaverActive  : True
+ScreenSaverSecure  : True
+ScreenSaverTimeout : 600
+SettingID          :
+
+
+

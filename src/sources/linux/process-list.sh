@@ -1,5 +1,5 @@
 #!/usr/bin/env kmd
-exec ps axh -o comm 
+tryExec ps axh -o comm 
 trim
 lines
   save appName
