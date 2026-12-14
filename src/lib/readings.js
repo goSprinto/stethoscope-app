@@ -10,7 +10,7 @@
  * The list lives on the GraphQL context, which is created per scan.
  */
 import kmd from "./kmd";
-import { READ_FAILURE_REASON } from "../constants";
+import { READ_FAILURE_REASON, READING_ERROR } from "../constants";
 
 const KEY = "__unreadable";
 
@@ -43,18 +43,17 @@ export async function noteFailedReads(context, check, files = []) {
   if (reason) markUnreadable(context, check, reason);
 }
 
-// records `check` as unreadable when a script it already ran could not find
-// a command it needs. Exit codes don't count: the screen lock readers query
-// keys that are often unset, and there a non-zero exit means "not set", which
-// is a reading. Scripts this scan has not run are skipped, not started.
-export async function noteMissingCommands(context, check, files = []) {
+// why a check is unreadable when a script it already ran could not find a
+// command it needs, or null. Exit codes don't count: the screen lock readers
+// query keys that are often unset, and there a non-zero exit means "not set",
+// which is a reading. Scripts this scan has not run are skipped, not started.
+export async function missingCommandsReason(context, files = []) {
   const ran = files.filter((file) => context && context[file]);
   const results = await Promise.all(ran.map((file) => kmd(file, context)));
   const missing = results
     .flatMap(readErrorsOf)
     .filter(({ reason }) => reason === READ_FAILURE_REASON.NOT_FOUND);
-  const reason = reasonFrom({ readErrors: missing });
-  if (reason) markUnreadable(context, check, reason);
+  return reasonFrom({ readErrors: missing });
 }
 
 export function unreadableReadings(context) {
@@ -79,4 +78,18 @@ export function collectUnreadable(context, errors = []) {
     }
   });
   return unreadable;
+}
+
+// the readings block's error code for an unreadable reason. A reason can list
+// several failed commands; the first that matches here decides.
+export function readingErrorCode(reason) {
+  const text = String(reason || "");
+  if (!text) return READING_ERROR.NO_VALUE;
+  if (/ is not a supported desktop$/.test(text)) return READING_ERROR.UNSUPPORTED_DESKTOP;
+  if (text === "no desktop session found") return READING_ERROR.NO_DESKTOP_SESSION;
+  if (text.includes(READ_FAILURE_REASON.NOT_FOUND)) return READING_ERROR.COMMAND_NOT_FOUND;
+  if (text.includes(READ_FAILURE_REASON.TIMED_OUT)) return READING_ERROR.TIMED_OUT;
+  if (text === READ_FAILURE_REASON.NOT_CHECKED) return READING_ERROR.NOT_CHECKED;
+  if (text === READ_FAILURE_REASON.NO_VALUE) return READING_ERROR.NO_VALUE;
+  return READING_ERROR.COMMAND_FAILED;
 }

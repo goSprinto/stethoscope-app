@@ -1,6 +1,7 @@
 import kmd from "../../lib/kmd";
 import { safeParseInt } from "../../lib/scripts";
 import { windowsScreenLock } from "../../lib/screenLock/windows";
+import { windowsLockReading } from "../../lib/screenLock/reading";
 
 export default {
   async friendlyName(root, args, context) {
@@ -25,6 +26,16 @@ export default {
       console.error("windowsDevice:screenLockDelay", error);
       return -1;
     }
+  },
+
+  // the lock time with what decided it, for the report's readings
+  async screenLockReading(root, args, context) {
+    const [screensaver, collected] = await Promise.all([
+      kmd("screensaver", context),
+      kmd("screen-lock", context),
+    ]);
+    const result = windowsScreenLock(screensaver, collected);
+    return { value: result.lockSeconds, ...windowsLockReading(screensaver, collected, result) };
   },
 
   async antivirus(root, args, context) {

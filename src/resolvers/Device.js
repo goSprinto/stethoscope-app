@@ -6,6 +6,7 @@ import kmd from '../lib/kmd'
 import { markUnreadable, readErrorsOf, reasonFrom } from '../lib/readings'
 import { ON, OFF, UNKNOWN, UNSUPPORTED, NUDGE, PASS, FAIL, READ_FAILURE_REASON } from '../constants'
 import { PlatformDevice } from './platform/'
+import readings from './Readings'
 
 const securityToDeviceStatus = status => {
   if (typeof status === 'boolean') {
@@ -204,6 +205,10 @@ const Device = {
       markUnreadable(context, 'screenLock', READ_FAILURE_REASON.NOT_CHECKED)
       return -1
     }
+  },
+
+  readings (root, args, context) {
+    return readings(root, args, context)
   },
 
   security (root, args, context) {

@@ -78,6 +78,43 @@ const READ_FAILURE_REASON = Object.freeze({
   NO_VALUE: "no value in the output",
 });
 
+// why a reading in the report's readings block failed. Codes, not the
+// reasons above: the server counts them, and they never name a command.
+const READING_ERROR = Object.freeze({
+  COMMAND_NOT_FOUND: "command_not_found",
+  COMMAND_FAILED: "command_failed",
+  TIMED_OUT: "timed_out",
+  // the check threw
+  NOT_CHECKED: "not_checked",
+  // the commands ran but a value that decides the check wasn't in their output
+  NO_VALUE: "no_value",
+  UNSUPPORTED_DESKTOP: "unsupported_desktop",
+  NO_DESKTOP_SESSION: "no_desktop_session",
+});
+
+// where a reading's value came from (the readings block's `source`)
+const READING_SOURCE = Object.freeze({
+  // screen lock: the timer that locks first
+  SCREEN_SAVER: "screen_saver",
+  DISPLAY_SLEEP: "display_sleep",
+  INACTIVITY_LIMIT: "inactivity_limit",
+  SLEEP: "sleep",
+  // disk encryption
+  FILEVAULT: "filevault",
+  BITLOCKER: "bitlocker",
+  DM_CRYPT: "dm_crypt",
+  AWS_WORKSPACE: "aws_workspace",
+  // antivirus
+  PROCESS_LIST: "process_list",
+  SECURITY_CENTER: "security_center",
+  // OS version
+  SW_VERS: "sw_vers",
+  WIN32_OPERATING_SYSTEM: "win32_operatingsystem",
+  OS_RELEASE: "os_release",
+  LSB_RELEASE: "lsb_release",
+  DEBIAN_VERSION: "debian_version",
+});
+
 // card subtitle for a check the scan could not read
 const UNREADABLE_SUBTITLE = "Couldn't be checked";
 
@@ -118,5 +155,7 @@ export {
   SETTINGS,
   CONNECTION_FAILURE_REASON,
   READ_FAILURE_REASON,
+  READING_ERROR,
+  READING_SOURCE,
   UNREADABLE_SUBTITLE,
 };
