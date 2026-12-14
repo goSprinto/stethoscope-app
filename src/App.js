@@ -18,6 +18,7 @@ import "./App.css";
 import ConnectToSprintoApp from "./components/ConnectToSprintoApp";
 import OfflineSprintoApp from "./components/OfflineSprintoApp";
 import SignInAgain from "./components/SignInAgain";
+import { getLinuxSupport } from "./lib/linuxSupport";
 import {
   updateLastRunAppVersion,
   checkConnectionAfterUpdate,
@@ -77,6 +78,7 @@ class App extends Component {
     sprintoAPPBaseUrl: null,
     // Sprinto refused the saved token (signInState)
     signInNeeded: null,
+    linuxSupport: null,
   };
 
   componentWillUnmount = () => {
@@ -115,6 +117,7 @@ class App extends Component {
       isSprintoAppConnected: settings.get("isSprintoAppConnected", false),
       firstName: settings.get("firstName", null),
       signInNeeded: settings.get(SETTINGS.SIGN_IN_NEEDED, null),
+      linuxSupport: getLinuxSupport(settings),
     });
     // the main process sees each answer from Sprinto
     ipcRenderer.on("auth:signInNeeded", (event, signInNeeded) =>
@@ -395,6 +398,8 @@ class App extends Component {
       // update deviceLogLastReportedOn if api call success
       if (status === true) {
         this.onDeviceLogRecorded();
+        // the main process saved Sprinto's reply
+        this.setState({ linuxSupport: getLinuxSupport(settings) });
       }
     }
   };
@@ -767,6 +772,8 @@ class App extends Component {
               firstName={firstName}
               isSprintoAppConnected={isSprintoAppConnected}
               unreadable={this.state.unreadable}
+              linuxSupport={this.state.linuxSupport}
+              evidenceAppURI={appConfig.deviceEvidenceAppURI}
             />
           </div>
         );

@@ -23,6 +23,8 @@ import Button from "./components/Button";
 import ButtonLink from "./components/ButtonLink";
 import LaptopIcon from "./icons/LaptopIcon";
 import UnreadableReadings from "./components/UnreadableReadings";
+import LinuxSupportNotice from "./components/LinuxSupportNotice";
+import { LINUX_SUPPORT } from "./constants";
 
 const WelcomeMessage = ({ name, showWelcomeDescription, showDescription }) => {
   return (
@@ -387,6 +389,19 @@ class Device extends Component {
     });
   };
 
+  // the Linux notice already tells the employee to upload screen-lock
+  // evidence; "restart and scan again" would contradict it
+  unexplainedReadings() {
+    const { unreadable = [], linuxSupport } = this.props;
+    const lockExplained =
+      linuxSupport &&
+      (linuxSupport.osSupport === LINUX_SUPPORT.UNSUPPORTED ||
+        linuxSupport.screenLockUnreadable);
+    return lockExplained
+      ? (unreadable || []).filter(({ check }) => check !== "screenLock")
+      : unreadable;
+  }
+
   render() {
     const {
       deviceLogLastReportedOn,
@@ -459,7 +474,12 @@ class Device extends Component {
             lastScanDuration={this.props.lastScanDuration}
             platformName={device.platformName}
           />
-          <UnreadableReadings readings={this.props.unreadable} />
+          <LinuxSupportNotice
+            linuxSupport={this.props.linuxSupport}
+            evidenceURI={this.props.evidenceAppURI}
+            onClickOpen={onClickOpen}
+          />
+          <UnreadableReadings readings={this.unexplainedReadings()} />
           {actions.length > 0 ? (
             <div className="grid gap-2 grid-cols-2 grid-rows-3 mt-8">
               {actions}

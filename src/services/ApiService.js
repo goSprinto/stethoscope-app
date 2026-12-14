@@ -111,7 +111,7 @@ export default class ApiService {
 
   static async reportDevice(baseUrl, token, data) {
     try {
-      await this.makeRequest({
+      const reply = await this.makeRequest({
         method: 'post',
         url: `${baseUrl}/drsprinto/api/v1/reportDevice`,
         data: { data },
@@ -120,8 +120,8 @@ export default class ApiService {
           "User-Agent": process.env.USER_AGENT,
         }
       });
-    
-      return true;
+
+      return reply || {};
     } catch (err) {
       log.error("services-->api:reportDevice", {
         err: describeError(err),

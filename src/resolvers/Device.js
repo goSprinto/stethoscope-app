@@ -6,6 +6,7 @@ import kmd from '../lib/kmd'
 import { markUnreadable, readErrorsOf, reasonFrom } from '../lib/readings'
 import { ON, OFF, UNKNOWN, UNSUPPORTED, NUDGE, PASS, FAIL, READ_FAILURE_REASON } from '../constants'
 import { PlatformDevice } from './platform/'
+import { linuxScreenLockReport } from './platform/LinuxDevice'
 
 const securityToDeviceStatus = status => {
   if (typeof status === 'boolean') {
@@ -117,6 +118,37 @@ const Device = {
       return system.distroId
     } else {
       return Device.platform(root, args.context)
+    }
+  },
+
+  async distroIdLike (root, args, context) {
+    const result = await kmd('os', context)
+    return systemOf(result).distroIdLike || null
+  },
+
+  async ubuntuCodename (root, args, context) {
+    const result = await kmd('os', context)
+    return systemOf(result).ubuntuCodename || null
+  },
+
+  async debianCodename (root, args, context) {
+    const result = await kmd('os', context)
+    const system = systemOf(result)
+    if (system.debianCodename) return system.debianCodename
+    // VERSION_CODENAME is a Debian codename only on Debian itself; Kali's
+    // "kali-rolling" or Mint's "virginia" would match no Debian release
+    return system.distroId === 'debian' ? system.versionCodename || null : null
+  },
+
+  // false when the session's desktop has no screen-lock reader (i3, Sway,
+  // LXQt...). Sprinto asks for evidence only then: a -1 screenLockDelay can
+  // also mean the lock is off, which the employee has to fix instead
+  async screenLockDesktopSupported (root, args, context) {
+    if (process.platform !== 'linux') return null
+    try {
+      return Boolean((await linuxScreenLockReport(context)).kind)
+    } catch (e) {
+      return null
     }
   },
 

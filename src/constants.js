@@ -42,6 +42,16 @@ const SETTINGS = Object.freeze({
   SPRINTO_APP_BASE_URL: "sprintoAPPBaseUrl",
   // Sprinto refused the saved token: { code, since, notifiedAt }
   SIGN_IN_NEEDED: "signInNeeded",
+  // Sprinto's answer to the last report from a Linux device whose org checks
+  // Linux support: { osSupport, screenLockUnreadable }
+  LINUX_SUPPORT: "linuxSupport",
+});
+
+// osSupport values Sprinto sends for a Linux device
+const LINUX_SUPPORT = Object.freeze({
+  SUPPORTED: "SUPPORTED",
+  PAST_SUPPORT: "PAST_SUPPORT",
+  UNSUPPORTED: "UNSUPPORTED",
 });
 
 // error.code of a 401 from Sprinto's Dr. Sprinto API: why it refused the token
@@ -116,6 +126,7 @@ export {
   SUGGESTED_UPGRADE,
   AUTH_REFUSAL_CODE,
   SETTINGS,
+  LINUX_SUPPORT,
   CONNECTION_FAILURE_REASON,
   READ_FAILURE_REASON,
   UNREADABLE_SUBTITLE,

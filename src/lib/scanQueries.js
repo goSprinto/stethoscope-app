@@ -20,6 +20,10 @@ export const VALIDATE_QUERY = `query ValidateDevice($policy: DevicePolicy!) {
         platform
         platformName
         distroName
+        distroIdLike
+        ubuntuCodename
+        debianCodename
+        screenLockDesktopSupported
         osVersion
         osName
         firmwareVersion

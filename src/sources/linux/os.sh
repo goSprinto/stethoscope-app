@@ -20,6 +20,21 @@ save system.distroIdLike
 load output
 extract \nVERSION="([^\s"]+)
 save system.version
+
+# Sprinto looks up the release by codename: a derivative such as Linux Mint
+# names the Ubuntu (UBUNTU_CODENAME) or Debian (DEBIAN_CODENAME) release it is
+# built on, and Debian itself names its own (VERSION_CODENAME)
+load output
+extract \nUBUNTU_CODENAME="*([^"\n]*)"*\n
+save system.ubuntuCodename
+
+load output
+extract \nDEBIAN_CODENAME="*([^"\n]*)"*\n
+save system.debianCodename
+
+load output
+extract \nVERSION_CODENAME="*([^"\n]*)"*\n
+save system.versionCodename
 remove output
 
 tryExec uname -r

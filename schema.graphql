@@ -31,6 +31,14 @@ type Device {
   osName: String
   # Distribution Name (For Linux)
   distroName: String
+  # /etc/os-release ID_LIKE (For Linux), e.g. "ubuntu debian"
+  distroIdLike: String
+  # Ubuntu release the system is or is built on, e.g. "noble" (For Linux)
+  ubuntuCodename: String
+  # Debian release the system is or is built on, e.g. "bookworm" (For Linux)
+  debianCodename: String
+  # false when the desktop has no screen-lock reader, null when unknown (For Linux)
+  screenLockDesktopSupported: Boolean
   # device firmware version
   firmwareVersion: String
   # device model

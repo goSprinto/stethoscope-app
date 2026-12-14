@@ -46,6 +46,7 @@ import verifyConnection from "./lib/verifyConnection";
 import verifyStoredToken from "./lib/verifyStoredToken";
 import { getSignInNeeded } from "./lib/signInState";
 import createSignInNotice from "./lib/signInNotice";
+import { saveLinuxSupport } from "./lib/linuxSupport";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
@@ -842,9 +843,10 @@ ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
     const data = { ...result, device };
     const apiBaseUrl = checkedBaseUrl(baseUrl, "api:reportDevice");
     if (!apiBaseUrl) return false;
-    await signInNotice.watch(() =>
+    const reply = await signInNotice.watch(() =>
       ApiService.reportDevice(apiBaseUrl, token, data, isDev)
     );
+    saveLinuxSupport(settings, reply);
     return true;
   } catch (err) {
     return false;
