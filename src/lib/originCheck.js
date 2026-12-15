@@ -70,6 +70,14 @@ export function storedBaseUrlAction(baseUrl, isConnected, { isDev = false } = {}
   return "default";
 }
 
+// the app itself or a Sprinto regional app host, exactly: the origins that may
+// call the local API in production. No wildcard subdomains (V8-2600) and no
+// local dev servers, so a page on a local port cannot read device data
+export function isSprintoAppOrigin(origin) {
+  if (typeof origin !== "string") return false;
+  return origin === APP_ORIGIN || WEB_APP_ORIGINS.includes(origin);
+}
+
 // origins that get Access-Control-Allow-Origin from the global middleware
 export function isWebAppOrigin(origin) {
   if (typeof origin !== "string") return false;

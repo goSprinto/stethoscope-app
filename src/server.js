@@ -25,8 +25,10 @@ import {
   fullMatch,
   sprintoApiBaseUrl,
   isConfiguredOrigin,
+  isSprintoAppOrigin,
   isWebAppOrigin,
 } from "./lib/originCheck";
+import { isIntrospectionQuery } from "./lib/introspection";
 
 const Schema = readFileSync(path.join(__dirname, "../schema.graphql"), "utf8");
 const IS_DEV = process.env.STETHOSCOPE_ENV === "development";
@@ -142,7 +144,10 @@ export default async function startServer(
       if (IS_DEV) {
         return callback(null, true);
       }
-      if (isConfiguredOrigin(origin, { allowHosts, hostLabels })) {
+      if (
+        isSprintoAppOrigin(origin) ||
+        isConfiguredOrigin(origin, { allowHosts, hostLabels })
+      ) {
         return callback(null, true);
       }
 
@@ -356,7 +361,8 @@ export default async function startServer(
       return res.status(400).json({ errors: [{ message: parsed.error }] });
     }
 
-    if (parsed.query.includes("__schema") || parsed.query.includes("__type")) {
+    // whole-word match: a plain "__type" substring also refused __typename
+    if (isIntrospectionQuery(parsed.query)) {
       const error = new Error("Introspection queries are not allowed.");
       log.error(`Introspection query incoming`);
       return res.status(400).json({ error: error.message });
