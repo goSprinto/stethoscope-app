@@ -13,10 +13,6 @@ const key = "authCreds";
 export default class AuthService {
   static getAccessToken() {
     const accessToken = authData.get(key);
-    // The sensor asks at every start, so a device that never connected must get null here, not a decrypt crash.
-    if (!accessToken) {
-      return null;
-    }
     return safeStorage.decryptString(Buffer.from(accessToken, "latin1"));
   }
 
