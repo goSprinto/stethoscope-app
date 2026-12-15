@@ -6,6 +6,11 @@ import path from 'path'
 
 export const TOKEN = 'LAB-TOKEN-6f1d2c'
 export const APP = 'drsprinto://main'
+// what the app's own window sends: the Origin plus the secret made at launch
+export const appHeaders = () => {
+  const { APP_TOKEN_HEADER, getAppToken } = require('../lib/appToken')
+  return { Origin: APP, [APP_TOKEN_HEADER]: getAppToken() }
+}
 export const WEB_APP = 'https://app.sprinto.com'
 export const ATTACKER = 'https://sprinto.com.attacker.tld'
 export const FIXED_HOST = '127.0.0.1:37370'
@@ -22,7 +27,8 @@ export const startLocalApi = async () => {
     confirmConnect: jest.fn(async () => {}),
     verifyConnection: jest.fn(async () => ({ ok: true })),
     showConnectError: jest.fn(),
-    confirmDisconnect: jest.fn(async () => {})
+    confirmDisconnect: jest.fn(async () => {}),
+    requestDeviceDataPermission: jest.fn(async () => {})
   }
   delete process.env.STETHOSCOPE_ENV
   const startServer = require('../server').default
@@ -57,10 +63,10 @@ export const createLocalApiClient = (port) => {
     })
 
   // Raw engine.io v4 handshake, as in the ticket: the browser sends the page's Origin on a websocket upgrade
-  const connect = (origin) =>
+  const connect = (origin, extraHeaders = {}) =>
     new Promise((resolve) => {
       const messages = []
-      const socket = new WebSocket(`ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`, { headers: origin ? { Origin: origin } : {} })
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`, { headers: { ...(origin ? { Origin: origin } : {}), ...extraHeaders } })
       const finish = (connected) => resolve({ socket, connected, messages })
       socket.on('message', (data) => {
         const text = String(data)

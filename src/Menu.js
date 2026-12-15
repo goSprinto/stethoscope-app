@@ -3,6 +3,7 @@ import axios from "axios";
 import pkg from "../package.json";
 import config from "./config.json";
 import AutoLauncher from "./AutoLauncher";
+import { APP_TOKEN_HEADER, getAppToken } from "./lib/appToken";
 
 export default function (mainWindow, app, focusOrCreateWindow, updater, log) {
   const { checkForUpdates } = updater;
@@ -93,6 +94,7 @@ export default function (mainWindow, app, focusOrCreateWindow, updater, log) {
                 .get("http://127.0.0.1:37370/debugger", {
                   headers: {
                     Origin: `${app.name.toLowerCase()}://main`,
+                    [APP_TOKEN_HEADER]: getAppToken(),
                   },
                 })
                 .then((res) => clipboard.writeText(res.data));
@@ -108,6 +110,7 @@ export default function (mainWindow, app, focusOrCreateWindow, updater, log) {
                   {
                     headers: {
                       Origin: `${app.name.toLowerCase()}://main`,
+                      [APP_TOKEN_HEADER]: getAppToken(),
                     },
                   }
                 )

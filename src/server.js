@@ -29,6 +29,7 @@ import {
   isWebAppOrigin,
 } from "./lib/originCheck";
 import { isIntrospectionQuery } from "./lib/introspection";
+import { isAppRequest, callerName } from "./lib/appToken";
 
 const Schema = readFileSync(path.join(__dirname, "../schema.graphql"), "utf8");
 const IS_DEV = process.env.STETHOSCOPE_ENV === "development";
@@ -41,7 +42,7 @@ const server = new Server(app);
 const io = socketio(server, {
   wsEngine: require("ws").Server,
   allowRequest(req, callback) {
-    const allowed = IS_DEV || req.headers.origin === APP_ORIGIN;
+    const allowed = IS_DEV || isAppRequest(req.headers);
     callback(null, allowed);
   },
 });
@@ -129,7 +130,7 @@ export default async function startServer(
   // the user's rescan button, so they aren't limited
   function acquireScanSlot(req, res) {
     const origin = req.get("origin");
-    if (origin === APP_ORIGIN) return () => {};
+    if (isAppRequest(req.headers)) return () => {};
     const release = scanLimiter.acquire(origin || "unknown");
     if (!release) {
       log.warn(`Too many scans from ${origin}`);
@@ -206,10 +207,10 @@ export default async function startServer(
     // Host header says nothing about the caller, so it is not checked.
     // Sharing logs doesn't open DevTools: the user agreed to share logs only
     const origin = req.get("origin");
-    const isApp = origin === APP_ORIGIN;
+    const isApp = isAppRequest(req.headers);
     const consent = isApp
       ? Promise.resolve()
-      : appActions.requestLogPermission(origin || "an unknown caller");
+      : appActions.requestLogPermission(callerName(req.headers));
 
     consent
       .then(async () => {
@@ -241,9 +242,9 @@ export default async function startServer(
     // installed apps and running processes. Only the app itself gets it
     // without asking (V8-2294); one prompt at a time, like /connect
     const origin = req.get("origin");
-    if (origin !== APP_ORIGIN) {
+    if (!isAppRequest(req.headers)) {
       const allowed = await withConfirmation(res, () =>
-        appActions.requestDeviceDataPermission(origin || "an unknown caller")
+        appActions.requestDeviceDataPermission(callerName(req.headers))
       );
       if (!allowed) return;
     }
@@ -341,9 +342,9 @@ export default async function startServer(
 
   app.post("/disconnect", cors(corsOptions), async (req, res) => {
     // Menu > Disconnect in the app is already the user's choice
-    if (req.get("origin") !== APP_ORIGIN) {
+    if (!isAppRequest(req.headers)) {
       const confirmed = await withConfirmation(res, () =>
-        appActions.confirmDisconnect(req.get("origin"))
+        appActions.confirmDisconnect(callerName(req.headers))
       );
       if (!confirmed) return;
     }
@@ -355,7 +356,7 @@ export default async function startServer(
     // allow GET/POST requests and determine what property to use
     const key = req.method === "POST" ? "body" : "query";
     const origin = req.get("origin");
-    const isRemote = origin !== APP_ORIGIN;
+    const isRemote = !isAppRequest(req.headers);
 
     // a malformed request used to throw inside this handler and hang
     const parsed = parseScanRequest(req[key]);
@@ -393,7 +394,7 @@ export default async function startServer(
       const label = hostLabels.find(match);
       if (label) {
         remoteLabel = label.name;
-      } else if (isSprintoAppOrigin(origin)) {
+      } else if (origin !== APP_ORIGIN && isSprintoAppOrigin(origin)) {
         // the regional app hosts used to match a config.yaml label, "Sprinto"
         remoteLabel = "Sprinto";
       }
