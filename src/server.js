@@ -120,7 +120,9 @@ export default async function startServer(
     introspection: false,
   });
 
-  const { allowHosts = [], hostLabels = [] } = defaultConfig;
+  // a key left empty in config.yaml loads as null, which the defaults skip
+  const allowHosts = defaultConfig.allowHosts || [];
+  const hostLabels = defaultConfig.hostLabels || [];
 
   // takes a scan slot for a remote caller and returns its release function, or
   // answers 429 and returns null. The app's own scans follow its schedule and
@@ -391,6 +393,9 @@ export default async function startServer(
       const label = hostLabels.find(match);
       if (label) {
         remoteLabel = label.name;
+      } else if (isSprintoAppOrigin(origin)) {
+        // the regional app hosts used to match a config.yaml label, "Sprinto"
+        remoteLabel = "Sprinto";
       }
     }
     const { sessionId = false } = req[key];
