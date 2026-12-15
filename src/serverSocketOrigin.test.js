@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 import { knownGap } from './testUtils/knownGap'
-import { APP, ATTACKER, TOKEN, WEB_APP, createLocalApiClient, resetAppActions, startLocalApi, stopLocalApi } from './testUtils/localApiServer'
+import { APP, appHeaders, ATTACKER, TOKEN, WEB_APP, createLocalApiClient, resetAppActions, startLocalApi, stopLocalApi } from './testUtils/localApiServer'
 
 jest.mock('./constants', () => ({ PORT: 38999 }))
 jest.mock('kmd-script/src', () => ({ compile: jest.fn(), setKmdEnv: jest.fn(), run: jest.fn(async () => ({ device: { ok: true } })) }))
@@ -47,18 +47,18 @@ describe('the local socket.io of the agent', () => {
     )
 
     test("lets the app's own renderer open an HTTP polling session", async () => {
-      const response = await request({ urlPath: '/socket.io/?EIO=4&transport=polling', headers: { Origin: APP } })
+      const response = await request({ urlPath: '/socket.io/?EIO=4&transport=polling', headers: appHeaders() })
       expect(response.status).toBe(200)
       expect(response.body).toContain('sid')
     })
 
     test("lets the app's own renderer connect, and listen to the events", async () => {
-      const { socket, connected, messages } = await connect(APP)
+      const { socket, connected, messages } = await connect(APP, appHeaders())
       expect(connected).toBe(true)
       await request({
         method: 'POST',
         urlPath: '/connect',
-        headers: { Origin: APP, 'Content-Type': 'application/json' },
+        headers: { ...appHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ accessToken: TOKEN, baseUrl: WEB_APP, firstName: 'Lab' })
       })
       const event = await waitForMessage(messages, 'sprinto:deviceConnected')
@@ -68,11 +68,11 @@ describe('the local socket.io of the agent', () => {
 
     // The ticket's fix list also asks that the token never goes into a socket event
     knownGap('[RED] GAP: the device token is not put into the sprinto:deviceConnected event', async () => {
-      const { socket, messages } = await connect(APP)
+      const { socket, messages } = await connect(APP, appHeaders())
       await request({
         method: 'POST',
         urlPath: '/connect',
-        headers: { Origin: APP, 'Content-Type': 'application/json' },
+        headers: { ...appHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ accessToken: TOKEN, baseUrl: WEB_APP, firstName: 'Lab' })
       })
       const event = await waitForMessage(messages, 'sprinto:deviceConnected')

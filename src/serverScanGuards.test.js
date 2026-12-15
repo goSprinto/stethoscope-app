@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-import { APP, ATTACKER, WEB_APP, createLocalApiClient, startLocalApi, stopLocalApi } from './testUtils/localApiServer'
+import { APP, appHeaders, ATTACKER, WEB_APP, createLocalApiClient, startLocalApi, stopLocalApi } from './testUtils/localApiServer'
 
 jest.mock('./constants', () => ({ PORT: 38997 }))
 jest.mock('kmd-script/src', () => ({ compile: jest.fn(), setKmdEnv: jest.fn(), run: jest.fn(async () => ({ device: { ok: true } })) }))
@@ -18,7 +18,7 @@ const scan = (origin, query) =>
   request({
     method: 'POST',
     urlPath: '/scan',
-    headers: { 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(origin === APP ? appHeaders() : origin ? { Origin: origin } : {}) },
     body: JSON.stringify({ query })
   })
 

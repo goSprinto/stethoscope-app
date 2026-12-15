@@ -47,6 +47,7 @@ import { removeLegacyCredentials } from "./lib/legacyCredentials";
 import { checkStoredSession } from "./lib/sessionCheck";
 import { tightenPermissions } from "./lib/ownerOnly";
 import { canProtectToken } from "./lib/canProtectToken";
+import { APP_TOKEN_HEADER, getAppToken } from "./lib/appToken";
 import { reportProblem, createReportLimiter } from "./lib/reportGuard";
 import { sprintoApiBaseUrl, hostAfterSessionEnd } from "./lib/originCheck";
 import { canOpenExternal } from "./lib/openExternal";
@@ -710,6 +711,21 @@ if (!gotTheLock) {
             Origin: base,
             Referrer: base,
           });
+          // the secret that tells the local API this is the app and not
+          // another program that sends the same Origin (V8-2582). Only the
+          // app's own page gets it, and the page never reads it: it is added
+          // here, after the request leaves the page
+          Object.keys(requestHeaders)
+            .filter((name) => name.toLowerCase() === APP_TOKEN_HEADER)
+            .forEach((name) => delete requestHeaders[name]);
+          const sender = details.webContents;
+          if (
+            sender &&
+            !sender.isDestroyed() &&
+            isAppPageUrl(sender.getURL(), BASE_URL)
+          ) {
+            requestHeaders[APP_TOKEN_HEADER] = getAppToken();
+          }
           callback({ cancel: false, requestHeaders });
         }
       );
