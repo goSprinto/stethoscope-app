@@ -1,7 +1,13 @@
 #!/usr/bin/env kmd
-tryExec powershell -NoProfile -NonInteractive 'Get-CimInstance Win32_ComputerSystemProduct | Select-Object UUID, Vendor, Version | Format-List'
+tryExec powershell -NoProfile -NonInteractive 'Get-CimInstance Win32_ComputerSystemProduct | Select-Object IdentifyingNumber, UUID, Vendor, Version | Format-List'
 trim
 save out
+
+# blank on some PCs: stay on this line, or the next property becomes the serial
+extract IdentifyingNumber\s*:[ \t]*(\S.*)
+save system.hardwareSerial
+
+load out
 
 extract UUID\s*:\s*([\w\d-]+)
 save system.uuid

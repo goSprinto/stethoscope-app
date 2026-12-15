@@ -67,4 +67,19 @@ describe('the readings a Windows scan reports', () => {
     // the Security Center query failed, so no antivirus is not a reading
     expect(scan.data.device.readings.antivirus).toMatchObject({ ok: false, error: 'command_failed' })
   })
+
+  it.each([
+    ['the serial on the PC', '7XK2M44', '7XK2M44'],
+    ['no serial when the maker left it blank', '', null],
+    ['no serial when the maker left a placeholder', 'To Be Filled By O.E.M.', null]
+  ])('sends %s, and the same device ID', async (_, onPc, sent) => {
+    const csp = fixture('win32/csp.txt').replace('7XK2M44', onPc)
+    mockShell.run = fakeShell({ ...INTUNE_PC, Win32_ComputerSystemProduct: csp })
+
+    const { device } = (await scanAsApp(request)).data
+
+    expect(device.hardwareSerial).toBe(sent)
+    expect(device.hardwareModel).toBe('Latitude 7440')
+    expect(device.deviceId).toBe('5d6c7b8a-1f2e-4d3c-9b8a-7f6e5d4c3b2a|4C4C4544-0042-3510-8052-B4C04F4E4D32|00330-80000-00000-AA123')
+  })
 })

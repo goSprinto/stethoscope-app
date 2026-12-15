@@ -2,7 +2,7 @@ import { mapBatchResult } from "./win32Batch";
 
 const batch = (overrides = {}) => ({
   os: { caption: "Microsoft Windows 11 Pro", version: "10.0.22631", serialNumber: "00330-80000-00000-AA123" },
-  csp: { uuid: "4C4C4544-0042-3510-8052-B4C04F4E4D32", vendor: "Dell Inc.", version: "1.0" },
+  csp: { serial: "7XK2M44", uuid: "4C4C4544-0042-3510-8052-B4C04F4E4D32", vendor: "Dell Inc.", version: "1.0" },
   machineGuid: "a1b2c3d4-e5f6-7890-abcd-ef0123456789",
   bitlocker: "1",
   desktop: { active: "True", secure: "True", timeout: "600", executable: "C:\\Windows\\system32\\scrnsave.scr" },
@@ -22,6 +22,7 @@ describe("win32 batch mappers", () => {
         hardwareVendor: "Dell Inc.",
         hardwareVersion: "1.0",
         machineGuid: "a1b2c3d4-e5f6-7890-abcd-ef0123456789",
+        hardwareSerial: "7XK2M44",
         serialNumber: "00330-80000-00000-AA123",
       },
     });

@@ -115,6 +115,10 @@ const READING_SOURCE = Object.freeze({
   DEBIAN_VERSION: "debian_version",
 });
 
+// what PC makers leave in the serial number when they don't set one
+const PLACEHOLDER_SERIAL =
+  /^(to be filled by o\.?e\.?m\.?|default string|system serial number|not specified|not applicable|none|n\/a|invalid|0+|0?123456789)$/i;
+
 // card subtitle for a check the scan could not read
 const UNREADABLE_SUBTITLE = "Couldn't be checked";
 
@@ -157,5 +161,6 @@ export {
   READ_FAILURE_REASON,
   READING_ERROR,
   READING_SOURCE,
+  PLACEHOLDER_SERIAL,
   UNREADABLE_SUBTITLE,
 };

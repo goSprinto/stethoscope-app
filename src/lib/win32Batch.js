@@ -89,7 +89,7 @@ if ($null -eq $bitlocker -or [string]$bitlocker -eq '') { $failed += 'bitlocker'
 $osInfo = $null
 if ($os) { $osInfo = @{ caption = [string]$os.Caption; version = [string]$os.Version; serialNumber = [string]$os.SerialNumber } }
 $cspInfo = $null
-if ($csp) { $cspInfo = @{ uuid = [string]$csp.UUID; vendor = [string]$csp.Vendor; version = [string]$csp.Version } }
+if ($csp) { $cspInfo = @{ serial = [string]$csp.IdentifyingNumber; uuid = [string]$csp.UUID; vendor = [string]$csp.Vendor; version = [string]$csp.Version } }
 
 @{
   os = $osInfo
@@ -160,6 +160,7 @@ export const mappers = {
       hardwareVendor: blankToUndefined(csp.vendor),
       hardwareVersion: blankToUndefined(csp.version),
       machineGuid: extract(machineGuid, /^([\w\d-]+)/),
+      hardwareSerial: blankToUndefined(csp.serial),
       serialNumber: extract(os.serialNumber, /^([\d\-A-Z]+)/),
     },
   }),
