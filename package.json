@@ -208,7 +208,7 @@
       "extraResources": [
         "src/practices",
         "bitlocker-status/bitlocker-status.exe",
-        "bitlocker-status/bitlocker-status.exe.confg",
+        "bitlocker-status/bitlocker-status.exe.config",
         "bitlocker-status/bitlocker-status.pdb",
         "bitlocker-status/Microsoft.WindowsAPICodePack.dll",
         "bitlocker-status/Microsoft.WindowsAPICodePack.ExtendedLinguisticServices.dll",
