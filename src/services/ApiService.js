@@ -3,13 +3,16 @@ import { describeError } from '../lib/redact';
 const API_RETRY_ATTEMPTS = 3;
 const API_TIMEOUT = 10000; // 10 seconds
 const API_RETRY_DELAY = 1000; // 1 second
+// Sprinto Assist waits 3 s (macOS) or 10 s (Windows) for the whole answer, the caller check included
+const ASSIST_CODE_TIMEOUT = 2000;
 
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 export default class ApiService {
   static async makeRequest(config, retryCount = 0) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT);
+    const { timeoutMs = API_TIMEOUT, retries = API_RETRY_ATTEMPTS } = config || {};
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const { method = 'get', url, data, headers } = config || {};
 
@@ -98,7 +101,7 @@ export default class ApiService {
         transientMatches.includes(causeCode) ||
         error.code === 'ECONNABORTED';
 
-      if (retryCount < API_RETRY_ATTEMPTS && isTransient) {
+      if (retryCount < retries && isTransient) {
         await delay(API_RETRY_DELAY * (retryCount + 1));
         return this.makeRequest(config, retryCount + 1);
       }
@@ -149,6 +152,30 @@ export default class ApiService {
         err: describeError(err),
         baseUrl,
         retryCount: err.retryCount
+      });
+      throw err;
+    }
+  }
+
+  // an authorization code for Sprinto Assist, signed in as this device's owner. Never logged
+  static async getAssistAuthorizationCode(baseUrl, token, { clientId, codeChallenge, clientInstanceId, orgPk }) {
+    try {
+      const response = await this.makeRequest({
+        method: 'post',
+        url: `${baseUrl}/drsprinto/api/v1/assistAuthorizationCode`,
+        data: { clientId, codeChallenge, clientInstanceId, orgPk },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "User-Agent": process.env.USER_AGENT,
+        },
+        timeoutMs: ASSIST_CODE_TIMEOUT,
+        retries: 0,
+      });
+      return response && response.code;
+    } catch (err) {
+      log.error("services-->api:getAssistAuthorizationCode", {
+        err: describeError(err),
+        baseUrl,
       });
       throw err;
     }

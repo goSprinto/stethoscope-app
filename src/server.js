@@ -20,6 +20,8 @@ import spacesToCamelCase from "./lib/spacesToCamelCase";
 import yaml from "js-yaml";
 import redact from "./lib/redact";
 import createScanLimiter, { parseScanRequest } from "./lib/scanLimiter";
+import { ASSIST_SIGN_IN_PATH, createAssistSignInHandler } from "./lib/assistSignIn";
+import { checkCaller } from "./lib/callerProcess";
 import {
   APP_ORIGIN,
   fullMatch,
@@ -474,6 +476,18 @@ export default async function startServer(
         releaseSlot();
       });
   });
+
+  // Sprinto Assist's silent sign-in as this device's owner; see lib/assistSignIn.js. POST only, and
+  // no cors(): the extension's host permissions let it read the answer, and no web page may
+  app.post(
+    ASSIST_SIGN_IN_PATH,
+    createAssistSignInHandler({
+      port: PORT,
+      checkCaller,
+      getAuthorizationCode: (request) => appActions.getAssistAuthorizationCode(request),
+      log,
+    })
+  );
 
   app.get("/config", serveConfig("config"));
   app.get("/policy", serveConfig("policy", { transform: spacesToCamelCase }));
