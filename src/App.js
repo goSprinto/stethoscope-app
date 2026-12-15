@@ -385,10 +385,6 @@ class App extends Component {
         this.onDeviceLogRecorded();
       }
     }
-
-    if (this.state.isSprintoAppConnected) {
-      ipcRenderer.send("api:reportAiDiscovery", baseUrl);
-    }
   };
 
   handleErrorYAML = (
