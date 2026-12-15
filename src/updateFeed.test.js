@@ -36,5 +36,17 @@ describe("update feed", () => {
     it("does not turn the signature check off", () => {
       expect(win.verifyUpdateCodeSignature).not.toBe(false);
     });
+
+    // electron-builder reads the name from azureSignOptions when it is set and
+    // ignores signtoolOptions, so moving there would silently drop the name
+    it("signs with signtool, not Azure, so the name above is the one used", () => {
+      expect(win.azureSignOptions).toBeUndefined();
+    });
+
+    it("sets no publisherName on a publish entry, which would override it", () => {
+      pkg.build.publish.forEach((entry) =>
+        expect(entry.publisherName).toBeUndefined()
+      );
+    });
   });
 });
