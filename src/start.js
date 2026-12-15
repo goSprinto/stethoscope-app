@@ -42,6 +42,9 @@ import updateInit from "./updater";
 import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
 import verifyConnection from "./lib/verifyConnection";
+import { removeLegacyCredentials } from "./lib/legacyCredentials";
+import { checkStoredSession } from "./lib/sessionCheck";
+import { tightenPermissions } from "./lib/ownerOnly";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
 import { canOpenExternal } from "./lib/openExternal";
 import { readSetting, writeSetting } from "./lib/rendererSettings";
@@ -54,7 +57,7 @@ import {
 } from "./lib/isTrustedUrl";
 import applescript from "./lib/applescript";
 import unixify from "unixify";
-import { readdirSync, readFileSync } from "fs";
+import fs, { readdirSync, readFileSync } from "fs";
 
 const MAC_SETTINGS_SCHEME = "x-apple.systempreferences:";
 
@@ -87,7 +90,16 @@ if (process.platform === "linux") {
   // from the command line
 }
 
-const settings = new Store({ name: "settings" });
+// files the app creates are readable and writable by the user only (V8-2588)
+if (process.platform !== "win32") process.umask(0o077);
+
+const settings = new Store({ name: "settings", configFileMode: 0o600 });
+
+// the old shared-key credential file is removed, and the files already in the
+// data folder are made owner-only (V8-2472, V8-2594, V8-2595, V8-2588)
+const userDataPath = app.getPath("userData");
+removeLegacyCredentials({ userDataPath, fs, settings, log });
+tightenPermissions(userDataPath, { fs, log });
 
 const env = process.env.STETHOSCOPE_ENV || "production";
 const findIcon = iconFinder(env);
@@ -597,6 +609,35 @@ function enableAppDebugger() {
   }
 }
 
+// a stored session is checked with Sprinto at startup; one that is no longer
+// valid is ended and the window reloaded to show the connect screen (V8-2587)
+async function restoreSession() {
+  try {
+    const outcome = await checkStoredSession({
+      settings,
+      getToken: () => AuthService.getAccessToken(),
+      getPolicy: (url, token) => ApiService.getPolicy(url, token),
+      verifyConnection,
+      sprintoApiBaseUrl,
+      isDev: process.env.STETHOSCOPE_ENV === "development",
+      log,
+      endSession: () => {
+        AuthService.logout();
+        settings.set("isSprintoAppConnected", false);
+        settings.set("firstName", null);
+        settings.delete("sprintoAPPBaseUrl");
+      },
+    });
+    if (outcome === "ended" && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.reload();
+    }
+  } catch (err) {
+    log.error("Could not check the stored session", err.message);
+  }
+  // the settings and log files now exist
+  tightenPermissions(userDataPath, { fs, log });
+}
+
 const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
@@ -624,6 +665,7 @@ if (!gotTheLock) {
     setTimeout(() => {
       createWindow();
       initProtocols(mainWindow);
+      restoreSession();
 
       // The page is loaded from a file, so its requests to the local API
       // carry no useful Origin. Requests to that API, and only those, are
@@ -806,7 +848,14 @@ ipcMain.on("auth:storeToken", (event, token) => {
     AuthService.storeAccessToken(token);
     event.returnValue = true;
   } catch (err) {
-    log.error("auth:storeToken crash", err);
+    log.error("auth:storeToken failed", err.message);
+    // a sync call must always be answered. Without an OS key store the token
+    // is not saved, and the user is told why instead of seeing nothing happen
+    event.returnValue = false;
+    dialog.showErrorBox(
+      `${app.name} could not connect`,
+      "The device's secure storage (keychain or keyring) is not available, so the connection cannot be saved. Unlock or set up the keyring, then connect again."
+    );
   }
 });
 
@@ -817,9 +866,12 @@ ipcMain.on("auth:logout", (event) => {
   }
   try {
     AuthService.logout();
+    // the host the token was sent to goes with it (V8-2586)
+    settings.delete("sprintoAPPBaseUrl");
     event.returnValue = true;
   } catch (err) {
-    log.error("auth:logout crash", err);
+    log.error("auth:logout failed", err.message);
+    event.returnValue = false;
   }
 });
 
