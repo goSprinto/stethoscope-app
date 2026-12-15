@@ -13,6 +13,5 @@
   "rescanIntervalSeconds": 10800,
   "autoLaunchPrompt": true,
   "allowPrerelease": false,
-  "encryptionKey": "DrtGYm6Lllw",
   "apiBaseUrl": "https://app.sprinto.com"
 }
