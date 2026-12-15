@@ -230,7 +230,12 @@ export default async function startServer(
         const checkData = await Promise.all([...promises, platformData()]);
         // format response
         const sep = `\n${"=".repeat(20)}\n`;
-        const file = readFileSync(log.getLogFile());
+        let file;
+        try {
+          file = readFileSync(log.getLogFile());
+        } catch (e) {
+          file = `No log file: ${e.code}`;
+        }
         // older builds wrote bearer tokens to the log; never hand them out
         const noColor = redact(String(file).replace(/\[[\d]+m?:?/g, "")) + "\n";
         const str = JSON.stringify(extend(true, {}, ...checkData), null, 3);

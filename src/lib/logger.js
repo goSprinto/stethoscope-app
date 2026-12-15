@@ -24,26 +24,42 @@ const productionLogs = logLevels.slice(0, 2);
 
 if (!global.log) {
   const filename = `${envPrefix}application-%DATE%.log`;
-  log = winston.createLogger({
-    format: winston.format.simple(),
-    transports: [
-      new winston.transports.DailyRotateFile({
-        filename,
-        datePattern: "YYYY-MM-DD",
-        dirname: path.resolve(userDataPath),
-        zippedArchive: true,
-        maxSize: "20m",
-        maxFiles,
-        format: winston.format.combine(
-          winston.format.timestamp(),
-          winston.format.printf(
-            (info) =>
-              `${info.timestamp} ${info.level} - ${redact(String(info.message))}`
-          )
-        ),
-      }),
-    ],
+  const format = winston.format.combine(
+    winston.format.timestamp(),
+    winston.format.printf(
+      (info) =>
+        `${info.timestamp} ${info.level} - ${redact(String(info.message))}`
+    )
+  );
+  const consoleTransport = new winston.transports.Console({ format });
+
+  log = winston.createLogger({ format: winston.format.simple() });
+  const useConsole = () => {
+    if (!log.transports.includes(consoleTransport)) log.add(consoleTransport);
+  };
+  // without a listener, a log file error would stop the app
+  log.on("error", (e) => {
+    useConsole();
+    log.error(`log file unavailable: ${e.message}`);
   });
+
+  try {
+    // no maxSize: with it, file-stream-rotator uses the log's path as a regular
+    // expression, and throws when the user's folder name has an unmatched ( ) [
+    const file = new winston.transports.DailyRotateFile({
+      filename,
+      datePattern: "YYYY-MM-DD",
+      dirname: path.resolve(userDataPath),
+      zippedArchive: true,
+      maxFiles,
+      format,
+    });
+    // the transport doesn't pass on errors from opening or writing the file
+    file.logStream.on("error", (e) => file.emit("error", e));
+    log.add(file);
+  } catch (e) {
+    log.emit("error", e);
+  }
 
   log.getLogFile = function () {
     return path.join(
@@ -79,11 +95,7 @@ if (!global.log) {
     logLevels.forEach((level) => {
       log[level] = wrapper(log[level], level);
     });
-    log.add(
-      new winston.transports.Console({
-        format: winston.format.simple(),
-      })
-    );
+    useConsole();
   } else {
     // only error/warn should be logged in prod
     logLevels.forEach((level) => {
