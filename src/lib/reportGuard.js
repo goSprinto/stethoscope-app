@@ -29,12 +29,16 @@ export function reportProblem(result, device) {
 }
 
 // allows one report per interval; the caller supplies the clock
-export function createReportLimiter(interval = MIN_REPORT_INTERVAL_MS) {
+// (no default parameters that name a module constant: the production build's
+// name mangler crashes on them)
+export function createReportLimiter(interval) {
+  const wait = interval === undefined ? MIN_REPORT_INTERVAL_MS : interval;
   let last = -Infinity;
   return {
-    allow(now = Date.now()) {
-      if (now - last < interval) return false;
-      last = now;
+    allow(now) {
+      const at = now === undefined ? Date.now() : now;
+      if (at - last < wait) return false;
+      last = at;
       return true;
     },
   };

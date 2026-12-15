@@ -49,7 +49,7 @@
     "lint": "standard --fix src/*.js src/**/*.js resolvers/*.js sources/*.js scripts/*.js server.js",
     "babel": "run-s babel:clean babel:compile",
     "babel:clean": "rimraf compiled",
-    "babel:compile": "cross-env BABEL_ENV=production babel src/ --out-dir compiled/ --copy-files",
+    "babel:compile": "cross-env BABEL_ENV=production babel src/ --out-dir compiled/ --copy-files --no-copy-ignored --ignore \"src/**/*.test.js\",\"src/testUtils\"",
     "apply-patch": "patch -i webpackDevServerError.patch node_modules/react-scripts/config/webpackDevServer.config.js",
     "postinstall": "yarn apply-patch && electron-builder install-app-deps"
   },
