@@ -408,7 +408,7 @@ class App extends Component {
 
   handleErrorGraphQL = (err = { message: "Error in GraphQL request" }) => {
     log.error(`App:GraphQL error ${JSON.stringify(err)}`);
-    this.setState({ error: err, loading: false });
+    this.setState({ error: err, scanIsRunning: false, loading: false });
   };
 
   /**
@@ -549,6 +549,7 @@ class App extends Component {
     this.setState({ 
       loading: true, 
       scanIsRunning: true,
+      error: null,
       scanStartTime: Date.now()
     }, () => {
       if (Object.keys(policy).length) {
@@ -589,14 +590,16 @@ class App extends Component {
         // now run without policy, get device info
         Stethoscope.getDeviceInfo()
           .then(({ device }) => {
+            // left set, every later automatic scan is skipped and none is scheduled
             this.setState({
               device,
+              scanIsRunning: false,
               loading: false,
             });
           })
           .catch((err) => {
             log.error("Error getting device info", JSON.stringify(err));
-            this.handleErrorGraphQL({ message: new Error(err.message) });
+            this.handleErrorGraphQL({ message: err.message });
           });
       }
     });
