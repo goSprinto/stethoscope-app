@@ -1,14 +1,29 @@
 import Store from "electron-store";
 import AutoLaunch from "auto-launch";
 import config from "./config.json";
+import fs from "fs";
 import os from "os";
+import path from "path";
 
 const settings = new Store({ name: "settings" });
 
 const APP_NAME = "DrSprinto";
-// Older versions' menu toggle wrote its startup entry under this name, while the
-// first-launch prompt wrote "DrSprinto", so turning startup off left one entry behind.
-const LEGACY_NAME = "Stethoscope";
+// auto-launch writes this into every startup entry it creates
+const ENTRY_MARKER = "startup script";
+
+// auto-launch ignores the name it is given and names the entry after the program file, so
+// older versions left entries such as "DrSprinto-4.0.8.AppImage.desktop" behind on updates.
+const removeOldLinuxEntries = async () => {
+  const dir = path.join(os.homedir(), ".config", "autostart");
+  if (!fs.existsSync(dir)) return;
+  for (const file of await fs.promises.readdir(dir)) {
+    if (!/^drsprinto.*\.desktop$/i.test(file) || file === `${APP_NAME}.desktop`) continue;
+    const entry = path.join(dir, file);
+    if ((await fs.promises.readFile(entry, "utf8")).includes(ENTRY_MARKER)) {
+      await fs.promises.unlink(entry);
+    }
+  }
+};
 
 export default class AutoLauncher {
   constructor(app, appName) {
@@ -21,18 +36,16 @@ export default class AutoLauncher {
     }
     this.localApp = app;
     this.stethoscopeAutoLauncher = new AutoLaunch(autoLaunchOpts);
+    if (os.platform() === "linux") {
+      this.stethoscopeAutoLauncher.opts.appName = APP_NAME;
+    }
   }
 
-  // Linux only. Removes the legacy entry and makes the DrSprinto entry match the saved
-  // choice. Enabling re-writes the entry, because an AppImage update renames the file
-  // to the new version and leaves the old entry pointing at a deleted file.
+  // Linux only. Leaves one entry that matches the saved choice. Enabling re-writes the
+  // entry, because an update can move the program file it points at.
   async syncLinuxEntry() {
-    if (os.platform() !== "linux") return;
-    const legacy = new AutoLaunch({ name: LEGACY_NAME, isHidden: true });
-    if (await legacy.isEnabled()) {
-      await legacy.disable();
-    }
-    if (!settings.has("autoLaunch")) return;
+    if (os.platform() !== "linux" || !settings.has("autoLaunch")) return;
+    await removeOldLinuxEntries();
     if (this.isEnabled()) {
       await this.stethoscopeAutoLauncher.enable();
     } else if (await this.stethoscopeAutoLauncher.isEnabled()) {

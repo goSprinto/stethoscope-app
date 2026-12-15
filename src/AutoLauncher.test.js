@@ -1,100 +1,144 @@
-// Startup entries on Linux are files in ~/.config/autostart named after the entry,
-// so the fake below keeps a set of entry names to stand in for that folder. Plain
-// functions, not jest.fn, because this project's jest config resets mocks per test.
-const mockEntries = new Set()
-const mockStore = new Map()
-const mockLaunchers = []
+// Runs the real auto-launch library against a temporary home folder: it names entries
+// in its own way, which a stand-in for it would hide.
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
 
-jest.mock('os', () => ({ platform: () => 'linux' }))
+const mockStore = new Map()
 jest.mock('electron-store', () =>
-  function FakeStore() {
+  function FakeStore () {
     return {
       has: (key) => mockStore.has(key),
       get: (key) => mockStore.get(key),
-      set: (key, value) => mockStore.set(key, value),
+      set: (key, value) => mockStore.set(key, value)
     }
   }
 )
-jest.mock('auto-launch', () =>
-  function FakeAutoLaunch({ name }) {
-    const launcher = {
-      name,
-      enableCalls: 0,
-      isEnabled: async () => mockEntries.has(name),
-      enable: async () => {
-        launcher.enableCalls += 1
-        mockEntries.add(name)
-      },
-      disable: async () => {
-        mockEntries.delete(name)
-      },
-    }
-    mockLaunchers.push(launcher)
-    return launcher
+
+const APPIMAGE_408 = '/home/staff/DrSprinto-4.0.8.AppImage'
+const APPIMAGE_409 = '/home/staff/DrSprinto-4.0.9.AppImage'
+const DEB_PROGRAM = '/opt/DrSprinto/drsprinto'
+
+const realEnv = { HOME: process.env.HOME, APPIMAGE: process.env.APPIMAGE }
+const realPlatform = process.platform
+const realExecPath = process.execPath
+let autostart
+let AutoLauncher
+
+const setProcess = (key, value) => Object.defineProperty(process, key, { value, configurable: true })
+
+const runFrom = (programFile) => {
+  if (programFile.endsWith('.AppImage')) {
+    process.env.APPIMAGE = programFile
+  } else {
+    delete process.env.APPIMAGE
+    setProcess('execPath', programFile)
   }
-)
+}
 
-const AutoLauncher = require('./AutoLauncher').default
+// what auto-launch 5.0.6 writes, under the name app 4.0.8 gets from it
+const oldEntry = (programFile) => {
+  const name = path.basename(programFile)
+  fs.writeFileSync(
+    path.join(autostart, `${name}.desktop`),
+    `[Desktop Entry]\nType=Application\nName=${name}\nComment=${name}startup script\nExec=${programFile} --hidden\n`
+  )
+}
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+const entries = () => fs.readdirSync(autostart).sort()
+const execLine = () => fs.readFileSync(path.join(autostart, 'DrSprinto.desktop'), 'utf8').match(/^Exec=.*$/m)[0]
+
+const waitFor = async (check) => {
+  for (let i = 0; i < 100 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(check()).toBe(true)
+}
 
 beforeEach(() => {
-  mockEntries.clear()
   mockStore.clear()
-  mockLaunchers.length = 0
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'drsprinto-autostart-'))
+  autostart = path.join(home, '.config', 'autostart')
+  fs.mkdirSync(autostart, { recursive: true })
+  process.env.HOME = home
+  setProcess('platform', 'linux')
+  Object.defineProperty(process.versions, 'electron', { value: '44.0.0', configurable: true })
+  jest.resetModules()
+  jest.doMock('os', () => ({ ...jest.requireActual('os'), platform: () => 'linux', homedir: () => home }))
+  AutoLauncher = require('./AutoLauncher').default
+})
+
+afterEach(() => {
+  fs.rmSync(process.env.HOME, { recursive: true, force: true })
+  setProcess('platform', realPlatform)
+  setProcess('execPath', realExecPath)
+  delete process.versions.electron
+  for (const key of Object.keys(realEnv)) {
+    if (realEnv[key] === undefined) delete process.env[key]
+    else process.env[key] = realEnv[key]
+  }
 })
 
 describe('AutoLauncher on Linux', () => {
-  it('uses the DrSprinto entry when no name is given, as the menu does', () => {
-    new AutoLauncher({})
-    expect(mockLaunchers.map((l) => l.name)).toEqual(['DrSprinto'])
-  })
-
-  it('turning startup off from the menu removes the entry the first-launch prompt made', async () => {
-    const prompt = new AutoLauncher({}, 'DrSprinto')
-    prompt.enable({})
-    await flush()
-    expect(mockEntries.has('DrSprinto')).toBe(true)
+  it.each([APPIMAGE_409, DEB_PROGRAM])('turns one DrSprinto entry on and off: %s', async (programFile) => {
+    runFrom(programFile)
+    new AutoLauncher({}, 'DrSprinto').enable({})
+    await waitFor(() => entries().length === 1)
+    expect(entries()).toEqual(['DrSprinto.desktop'])
+    expect(execLine()).toBe(`Exec=${programFile} --hidden`)
 
     new AutoLauncher({}).disable({})
-    await flush()
-    expect(mockEntries.size).toBe(0)
+    await waitFor(() => entries().length === 0)
     expect(mockStore.get('autoLaunch')).toBe('false')
   })
 
-  it('replaces a legacy Stethoscope entry with a DrSprinto entry when startup is on', async () => {
-    mockEntries.add('Stethoscope')
+  it.each([APPIMAGE_409, DEB_PROGRAM])('replaces the 4.0.8 entry after moving to %s', async (programFile) => {
+    oldEntry(APPIMAGE_408)
     mockStore.set('autoLaunch', 'true')
+    runFrom(programFile)
 
     await new AutoLauncher({}, 'DrSprinto').syncLinuxEntry()
 
-    expect([...mockEntries]).toEqual(['DrSprinto'])
+    expect(entries()).toEqual(['DrSprinto.desktop'])
+    expect(execLine()).toBe(`Exec=${programFile} --hidden`)
   })
 
-  it('removes a DrSprinto entry the old menu toggle could not remove when startup is off', async () => {
-    mockEntries.add('DrSprinto')
+  it('removes every entry of ours when startup is off', async () => {
+    oldEntry(APPIMAGE_408)
+    oldEntry(DEB_PROGRAM)
     mockStore.set('autoLaunch', 'false')
+    runFrom(APPIMAGE_409)
 
     await new AutoLauncher({}, 'DrSprinto').syncLinuxEntry()
 
-    expect(mockEntries.size).toBe(0)
+    expect(entries()).toEqual([])
   })
 
-  it('re-writes the entry when startup is on, so it follows an AppImage renamed by an update', async () => {
-    mockEntries.add('DrSprinto')
-    mockStore.set('autoLaunch', 'true')
-    const launcher = new AutoLauncher({}, 'DrSprinto')
+  it("keeps other programs' entries and one the user wrote", async () => {
+    fs.writeFileSync(path.join(autostart, 'slack.desktop'), '[Desktop Entry]\nComment=slackstartup script\n')
+    fs.writeFileSync(path.join(autostart, 'drsprinto-custom.desktop'), '[Desktop Entry]\nExec=/home/staff/run.sh\n')
+    mockStore.set('autoLaunch', 'false')
+    runFrom(APPIMAGE_409)
 
-    await launcher.syncLinuxEntry()
+    await new AutoLauncher({}, 'DrSprinto').syncLinuxEntry()
 
-    expect(launcher.stethoscopeAutoLauncher.enableCalls).toBe(1)
+    expect(entries()).toEqual(['drsprinto-custom.desktop', 'slack.desktop'])
   })
 
   it('leaves entries alone when the user has not chosen yet', async () => {
-    mockEntries.add('DrSprinto')
+    oldEntry(APPIMAGE_408)
+    runFrom(APPIMAGE_409)
 
     await new AutoLauncher({}, 'DrSprinto').syncLinuxEntry()
 
-    expect([...mockEntries]).toEqual(['DrSprinto'])
+    expect(entries()).toEqual(['DrSprinto-4.0.8.AppImage.desktop'])
+  })
+
+  it('copes with a home folder that has no autostart folder', async () => {
+    fs.rmSync(autostart, { recursive: true })
+    mockStore.set('autoLaunch', 'false')
+    runFrom(APPIMAGE_409)
+
+    await new AutoLauncher({}, 'DrSprinto').syncLinuxEntry()
+
+    expect(fs.existsSync(autostart)).toBe(false)
   })
 })
