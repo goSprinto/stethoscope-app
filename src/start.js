@@ -24,6 +24,7 @@ import {
   session,
   Tray,
   shell,
+  safeStorage,
 } from "electron";
 import url from "url";
 import log from "./lib/logger";
@@ -45,6 +46,8 @@ import verifyConnection from "./lib/verifyConnection";
 import { removeLegacyCredentials } from "./lib/legacyCredentials";
 import { checkStoredSession } from "./lib/sessionCheck";
 import { tightenPermissions } from "./lib/ownerOnly";
+import { canProtectToken } from "./lib/canProtectToken";
+import { reportProblem, createReportLimiter } from "./lib/reportGuard";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
 import { canOpenExternal } from "./lib/openExternal";
 import { readSetting, writeSetting } from "./lib/rendererSettings";
@@ -98,8 +101,32 @@ const settings = new Store({ name: "settings", configFileMode: 0o600 });
 // the old shared-key credential file is removed, and the files already in the
 // data folder are made owner-only (V8-2472, V8-2594, V8-2595, V8-2588)
 const userDataPath = app.getPath("userData");
-removeLegacyCredentials({ userDataPath, fs, settings, log });
-tightenPermissions(userDataPath, { fs, log });
+
+// one routine ends a session, wherever it ends: disconnect from Sprinto,
+// a token Sprinto rejects, or an upgrade from the old credential file. It
+// clears the token, the host it went to (back to the default, so the connect
+// link still works), and what the last session left behind (V8-2586)
+function endSession() {
+  AuthService.logout();
+  settings.set("isSprintoAppConnected", false);
+  settings.set("firstName", null);
+  settings.set(
+    "sprintoAPPBaseUrl",
+    process.env.STETHOSCOPE_ENV === "development"
+      ? "http://localhost:5000"
+      : config.apiBaseUrl
+  );
+  ["deviceLogLastReportedOn", "scanResult", "policyLastSyncedOn"].forEach(
+    (key) => settings.delete(key)
+  );
+}
+
+// run once the single-instance lock is held, so a second launch (a deep link
+// on Windows or Linux) changes nothing before it quits
+function prepareDataFolder() {
+  removeLegacyCredentials({ userDataPath, fs, endSession, log });
+  tightenPermissions(userDataPath, { fs, log });
+}
 
 const env = process.env.STETHOSCOPE_ENV || "production";
 const findIcon = iconFinder(env);
@@ -621,12 +648,7 @@ async function restoreSession() {
       sprintoApiBaseUrl,
       isDev: process.env.STETHOSCOPE_ENV === "development",
       log,
-      endSession: () => {
-        AuthService.logout();
-        settings.set("isSprintoAppConnected", false);
-        settings.set("firstName", null);
-        settings.delete("sprintoAPPBaseUrl");
-      },
+      endSession,
     });
     if (outcome === "ended" && mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.reload();
@@ -643,6 +665,7 @@ const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
 } else {
+  prepareDataFolder();
   app.on("second-instance", (event, commandLine, workingDirectory) => {
     // on Windows and Linux a drsprinto:// link opened while the app runs
     // arrives here, as an argument
@@ -849,12 +872,14 @@ ipcMain.on("auth:storeToken", (event, token) => {
     event.returnValue = true;
   } catch (err) {
     log.error("auth:storeToken failed", err.message);
-    // a sync call must always be answered. Without an OS key store the token
-    // is not saved, and the user is told why instead of seeing nothing happen
+    // a sync call must always be answered. The user is told why nothing
+    // happened instead of seeing nothing
     event.returnValue = false;
     dialog.showErrorBox(
       `${app.name} could not connect`,
-      "The device's secure storage (keychain or keyring) is not available, so the connection cannot be saved. Unlock or set up the keyring, then connect again."
+      canProtectToken(safeStorage)
+        ? "The connection could not be saved. Check that the app's data folder is writable, then connect again."
+        : "The device's secure storage (keychain or keyring) is not available, so the connection cannot be saved. Unlock or set up the keyring, then connect again."
     );
   }
 });
@@ -865,9 +890,7 @@ ipcMain.on("auth:logout", (event) => {
     return;
   }
   try {
-    AuthService.logout();
-    // the host the token was sent to goes with it (V8-2586)
-    settings.delete("sprintoAPPBaseUrl");
+    endSession();
     event.returnValue = true;
   } catch (err) {
     log.error("auth:logout failed", err.message);
@@ -900,8 +923,21 @@ ipcMain.handle("api:getPolicy", async (event, baseUrl) => {
   }
 });
 
+const reportLimiter = createReportLimiter();
+
 ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
   if (!fromAppPage(event)) return false;
+  // the report goes out with the device's token: refuse an odd or oversized
+  // payload, and more than one report in a short time (V8-2578)
+  const problem = reportProblem(result, device);
+  if (problem) {
+    log.error(`api:reportDevice - refused: ${problem}`);
+    return false;
+  }
+  if (!reportLimiter.allow()) {
+    log.warn("api:reportDevice - refused: reporting too often");
+    return false;
+  }
   try {
     const isDev = process.env.STETHOSCOPE_ENV === "development";
     const token = AuthService.getAccessToken();

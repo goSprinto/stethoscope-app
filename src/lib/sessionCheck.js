@@ -14,11 +14,15 @@ export async function checkStoredSession({
   log,
   isDev = false,
   sprintoApiBaseUrl,
+  platform = process.platform,
 }) {
   if (settings.get("isSprintoAppConnected") !== true) return "none";
 
   const token = getToken();
   const baseUrl = sprintoApiBaseUrl(settings.get("sprintoAPPBaseUrl"), { isDev });
+  // at login on Linux the desktop keyring may not be unlocked yet, and the
+  // token cannot be read until it is; that must not sign the user out
+  if (!token && baseUrl && platform === "linux") return "unchecked";
   if (!token || !baseUrl) {
     log.warn("Stored session has no usable token or API host; ending it");
     endSession();
@@ -28,6 +32,9 @@ export async function checkStoredSession({
   const result = await verifyConnection(getPolicy, baseUrl, token);
   if (result.ok) return "valid";
   if (result.reason === "rejected") {
+    // the check can take a while; if the user connected again meanwhile, the
+    // answer is about the old token and must not end the new session
+    if (getToken() !== token) return "valid";
     log.warn("Sprinto no longer accepts the stored token; ending the session");
     endSession();
     return "ended";
