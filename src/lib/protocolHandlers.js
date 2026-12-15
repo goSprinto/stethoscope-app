@@ -13,6 +13,7 @@ import { MAC, WIN } from './platform'
 import updateInit from '../updater'
 import * as powershell from './powershell'
 import { isTrustedUrl } from './isTrustedUrl'
+import { allowedPowershellTarget } from './allowedLinks'
 
 const env = process.env.STETHOSCOPE_ENV || 'production'
 
@@ -97,26 +98,18 @@ export default function initProtocols (mainWindow) {
     }
   })
 
-  // Runs powershell script
+  // Runs one of the few PowerShell commands the instructions link to. The
+  // link's text used to run as it came, so a script in the window could run any
+  // command (found in review of the Electron hardening)
   handle('ps', (request) => {
-    const sanitizedScript = validateAndSanitizeUrl(request.url, 'ps');
-    if (sanitizedScript) {
-      powershell.run(sanitizedScript);
+    const target = allowedPowershellTarget(validateAndSanitizeUrl(request.url, 'ps'));
+    if (target) {
+      powershell.run(target);
     } else {
-      log.warn(`Blocked invalid powershell script request: ${request.url}`);
+      log.warn(`Blocked powershell script request: ${request.url}`);
     }
   })
 
-  // uses the shell `open` command to open item
-  handle('open', (request) => {
-    const sanitizedPath = validateAndSanitizeUrl(request.url, 'open');
-    if (sanitizedPath) {
-      // shell.openItem was removed in Electron 9; openPath is the replacement
-      shell.openPath(sanitizedPath).then((err) => {
-        if (err) log.error(`Failed to open ${sanitizedPath}: ${err}`);
-      });
-    } else {
-      log.warn(`Blocked invalid open protocol request: ${request.url}`);
-    }
-  })
+  // open:// is not used by any instruction and is no longer handled: it opened
+  // any path the link named with the OS (shell.openPath)
 }

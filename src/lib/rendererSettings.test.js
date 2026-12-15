@@ -3,6 +3,7 @@ import { RENDERER_SETTINGS, readSetting, writeSetting } from "./rendererSettings
 const makeStore = (data = {}) => ({
   get: jest.fn((key, fallback) => (key in data ? data[key] : fallback)),
   set: jest.fn((key, value) => (data[key] = value)),
+  delete: jest.fn((key) => delete data[key]),
 });
 
 describe("settings the app window may use", () => {
@@ -62,5 +63,21 @@ describe("settings the app window may use", () => {
     expect(writeSetting(store, "sprintoAPPBaseUrl", "https://eu.sprinto.com")).toBe(true);
     expect(writeSetting(store, "sprintoAPPBaseUrl", "http://localhost:5000")).toBe(false);
     expect(writeSetting(store, "sprintoAPPBaseUrl", "http://localhost:5000", { isDev: true })).toBe(true);
+  });
+
+  test("undefined clears the key, which the store would throw on", () => {
+    const store = makeStore({ scanResult: { a: 1 } });
+    expect(writeSetting(store, "scanResult", undefined)).toBe(true);
+    expect(store.delete).toHaveBeenCalledWith("scanResult");
+    expect(store.set).not.toHaveBeenCalled();
+  });
+
+  test("refuses a value too large for the settings file, or one that cannot be stored", () => {
+    const store = makeStore();
+    expect(writeSetting(store, "scanResult", "x".repeat(200 * 1000))).toBe(false);
+    const loop = {};
+    loop.self = loop;
+    expect(writeSetting(store, "scanResult", loop)).toBe(false);
+    expect(store.set).not.toHaveBeenCalled();
   });
 });

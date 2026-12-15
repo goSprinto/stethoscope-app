@@ -161,8 +161,7 @@ const DEBUG_MODE = !!process.env.STETHOSCOPE_DEBUG;
 
 // navigation security controls, applied to every BrowserWindow the app creates
 const addNavigationControls = (win) => {
-  // the window runs with Node access, so it only ever shows the app's own
-  // page. Every web page, Sprinto's included, opens in the default browser
+  // the window shows only the app's own page. Every web page, Sprinto's included, opens in the default browser
   // (V8-2292); before, *.sprinto.com over http or https and localhost on any
   // port loaded in place and got Node access and the app's Origin
   const guardNavigation = (event, navigationUrl) => {
@@ -414,14 +413,16 @@ async function createWindow(show = true) {
   ].forEach((channel) => ipcMain.removeAllListeners(channel));
 
   // add right-click menu to app
-  ipcMain.on("contextmenu", (event) =>
+  ipcMain.on("contextmenu", (event) => {
+    if (!fromAppPage(event)) return;
     initMenu(mainWindow, app, focusOrCreateWindow, updater, log).popup({
       window: mainWindow,
-    })
-  );
+    });
+  });
 
   // allow web app to restart application
-  ipcMain.on("app:restart", () => {
+  ipcMain.on("app:restart", (event) => {
+    if (!fromAppPage(event)) return;
     if (server && server.listening) {
       server.close();
     }
@@ -432,7 +433,10 @@ async function createWindow(show = true) {
   // adjust window height when download begins and ends
   ipcMain.on(
     "download:start",
-    () => mainWindow && mainWindow.setSize(windowPrefs.width, 110, true)
+    (event) =>
+      fromAppPage(event) &&
+      mainWindow &&
+      mainWindow.setSize(windowPrefs.width, 110, true)
   );
 
   // holds the setTimeout handle
@@ -446,6 +450,7 @@ async function createWindow(show = true) {
   const rescanDelay = scanSeconds * 1000;
 
   ipcMain.on("scan:init", (event) => {
+    if (!fromAppPage(event)) return;
     // schedule next automatic scan
     try {
       clearTimeout(rescanTimeout);
@@ -488,6 +493,7 @@ async function createWindow(show = true) {
 
   // restore main window after update is downloaded (if arg = { resize: true })
   ipcMain.on("download:complete", (event, arg) => {
+    if (!fromAppPage(event)) return;
     if (arg && arg.resize && mainWindow) {
       mainWindow.setSize(windowPrefs.width, windowPrefs.height, true);
     }
@@ -726,11 +732,17 @@ ipcMain.on("settings:get", (event, key, fallback) => {
 });
 
 ipcMain.on("settings:set", (event, key, value) => {
-  event.returnValue =
-    fromAppPage(event) &&
-    writeSetting(settings, key, value, {
-      isDev: process.env.STETHOSCOPE_ENV === "development",
-    });
+  try {
+    event.returnValue =
+      fromAppPage(event) &&
+      writeSetting(settings, key, value, {
+        isDev: process.env.STETHOSCOPE_ENV === "development",
+      });
+  } catch (err) {
+    // a sync call must always be answered, or the page waits forever
+    log.error("settings:set failed", err.message);
+    event.returnValue = false;
+  }
 });
 
 // the page's own log lines
@@ -865,7 +877,8 @@ ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
   }
 });
 
-ipcMain.on("app:reload", () => {
+ipcMain.on("app:reload", (event) => {
+  if (!fromAppPage(event)) return;
   if (mainWindow) {
     mainWindow.reload();
   } else {

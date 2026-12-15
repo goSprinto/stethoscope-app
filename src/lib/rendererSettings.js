@@ -15,6 +15,8 @@ export const RENDERER_SETTINGS = [
   "scanResult",
 ];
 
+const MAX_VALUE_LENGTH = 100 * 1000;
+
 // what a key's value must look like; a key with no entry takes any value
 const VALID = {
   isSprintoAppConnected: (v) => typeof v === "boolean",
@@ -32,6 +34,17 @@ export function readSetting(store, key, fallback) {
 // /connect (V8-2208)
 export function writeSetting(store, key, value, { isDev = false } = {}) {
   if (!RENDERER_SETTINGS.includes(key)) return false;
+  // the store throws on undefined; the page means "clear it"
+  if (value === undefined) {
+    store.delete(key);
+    return true;
+  }
+  // a page cannot fill the disk through the settings file
+  try {
+    if (JSON.stringify(value).length > MAX_VALUE_LENGTH) return false;
+  } catch (e) {
+    return false;
+  }
   if (key === "sprintoAPPBaseUrl") {
     const checked = sprintoApiBaseUrl(value, { isDev });
     if (!checked) return false;

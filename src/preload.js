@@ -32,9 +32,18 @@ const allow = (kind, channel) => {
 
 const LOG_LEVELS = ["error", "warn", "info", "debug"];
 
-// errors do not survive the trip to the main process, so send their text
-const plain = (value) =>
-  value instanceof Error ? value.stack || value.message : value;
+// errors and objects do not survive the trip to the main process as they are,
+// so send text. A value that cannot be turned into text must not make the log
+// call throw: it is mostly called from catch blocks
+const plain = (value) => {
+  try {
+    if (value instanceof Error) return value.stack || value.message;
+    if (typeof value === "string") return value;
+    return JSON.stringify(value);
+  } catch (e) {
+    return String(value);
+  }
+};
 
 const api = {
   platform: process.platform,
