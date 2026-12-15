@@ -117,7 +117,7 @@ const READING_SOURCE = Object.freeze({
 
 // what PC makers leave in the serial number when they don't set one
 const PLACEHOLDER_SERIAL =
-  /^(to be filled by o\.?e\.?m\.?|default string|system serial number|not specified|not applicable|none|n\/a|invalid|0+|0?123456789)$/i;
+  /^(to be filled by o\.?e\.?m\.?|o\.?e\.?m\.?|default string|(system|chassis) ?serial ?number|not (specified|applicable|available)|none|n\/a|invalid|0+|0?123456789)$/i;
 
 // card subtitle for a check the scan could not read
 const UNREADABLE_SUBTITLE = "Couldn't be checked";

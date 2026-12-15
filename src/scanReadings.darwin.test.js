@@ -62,6 +62,16 @@ describe('the readings a macOS scan reports', () => {
     })
   })
 
+  it('names display sleep when no screen saver is set', async () => {
+    mockShell.run = fakeShell({ ...MDM_MAC, osascript: lockFixture('cfprefs-never.json') })
+
+    const scan = await scanAsApp(request)
+
+    expect(scan.data.device.readings.screenLock).toEqual({
+      ok: true, value: 7200, unit: 'seconds', source: 'display_sleep', managed: null, error: null
+    })
+  })
+
   it('tells an unread password setting apart from a screen that never locks, verdict unchanged', async () => {
     mockShell.run = fakeShell({ ...MDM_MAC, 'screenlock-check': exitCode(1), '/usr/bin/perl': '' })
 

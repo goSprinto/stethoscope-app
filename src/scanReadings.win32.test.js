@@ -68,10 +68,31 @@ describe('the readings a Windows scan reports', () => {
     expect(scan.data.device.readings.antivirus).toMatchObject({ ok: false, error: 'command_failed' })
   })
 
+  // no inactivity limit: the screen saver or sleep decides
+  const userScreenSaver = fixture('win32/win32-desktop.txt')
+    .replace('SettingID', 'ScreenSaverExecutable : C:\\Windows\\system32\\scrnsave.scr\r\nSettingID')
+  const sleepAfter600 = lockFixture('powercfg-videoidle-600-300.txt')
+  const sleepPolicy = lockFixture('reg-power-policy.txt')
+
+  it.each([
+    ['the screen saver the user picked', { win32_desktop: userScreenSaver }, 600, 'screen_saver', false],
+    ['a Group Policy screen saver', { 'Windows\\Control Panel': lockFixture('reg-desktop-policy-600.txt') }, 600, 'screen_saver', true],
+    // policy asks for sign-in on wake and sets the battery timer, but a desktop sleeps by the user's own timer
+    ['the sleep timer the user picked', { STANDBYIDLE: sleepAfter600, PowerSettings: sleepPolicy.replace(/.*0x4b0\r?\n/, '') }, 600, 'sleep', false],
+    ['a Group Policy sleep timer', { STANDBYIDLE: sleepAfter600, PowerSettings: sleepPolicy }, 1200, 'sleep', true]
+  ])('says whether IT or the user set the lock: %s', async (_, settings, value, source, managed) => {
+    mockShell.run = fakeShell({ ...INTUNE_PC, InactivityTimeoutSecs: exitCode(1), ...settings })
+
+    const { device } = (await scanAsApp(request)).data
+
+    expect(device.readings.screenLock).toEqual({ ok: true, value, unit: 'seconds', source, managed, error: null })
+  })
+
   it.each([
     ['the serial on the PC', '7XK2M44', '7XK2M44'],
     ['no serial when the maker left it blank', '', null],
-    ['no serial when the maker left a placeholder', 'To Be Filled By O.E.M.', null]
+    ['no serial when the maker left a placeholder', 'To Be Filled By O.E.M.', null],
+    ['no serial when the maker left another placeholder', 'SystemSerialNumber', null]
   ])('sends %s, and the same device ID', async (_, onPc, sent) => {
     const csp = fixture('win32/csp.txt').replace('7XK2M44', onPc)
     mockShell.run = fakeShell({ ...INTUNE_PC, Win32_ComputerSystemProduct: csp })

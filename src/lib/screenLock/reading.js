@@ -1,6 +1,6 @@
 import displaySleepMinutes from "../displaySleep";
 import { parseLockHelper, parseSysadminctl } from "./mac";
-import { parsePowercfgQuery, parsePowerPolicy, regValues } from "./windows";
+import { parsePowercfgQuery, regValues } from "./windows";
 import { parseCosmicScreenOff, parseLockers, parseXfconf, parseXsetTimeout } from "./linux";
 import { asObject } from "./common";
 import { READING_SOURCE } from "../../constants";
@@ -51,7 +51,6 @@ export function windowsLockReading(screensaver, collected, result) {
   const user = asObject(screensaver);
   const lock = asObject(asObject(collected).lock);
   const desktopPolicy = regValues(lock.desktopPolicy);
-  const powerPolicy = parsePowerPolicy(lock.powerPolicy);
   const consoleLock = parsePowercfgQuery(lock.consoleLock);
   const standbyIdle = parsePowercfgQuery(lock.standbyIdle);
 
@@ -66,9 +65,7 @@ export function windowsLockReading(screensaver, collected, result) {
       managed = hasValue(desktopPolicy.screensavetimeout);
     } else {
       source = READING_SOURCE.SLEEP;
-      managed = ["standbyIdle", "consoleLock", "videoIdle"].some((name) =>
-        ["ac", "dc"].some((power) => hasValue(powerPolicy[name][power]))
-      );
+      managed = result.powerManaged;
     }
   }
   // Win32_Desktop always lists the user's screen saver, and powercfg always
