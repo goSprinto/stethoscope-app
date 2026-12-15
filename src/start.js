@@ -29,7 +29,7 @@ import url from "url";
 import log from "./lib/logger";
 import initMenu from "./Menu";
 import config from "./config.json";
-import { MINIMUM_AUTOSCAN_INTERVAL_SECONDS } from "./constants";
+import { MINIMUM_AUTOSCAN_INTERVAL_SECONDS, PORT } from "./constants";
 // import settings from 'electron-settings'
 import Store from "electron-store";
 import initProtocols from "./lib/protocolHandlers";
@@ -43,6 +43,7 @@ import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
 import verifyConnection from "./lib/verifyConnection";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
+import { readSetting, writeSetting } from "./lib/rendererSettings";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
   isAppPageUrl,
@@ -52,6 +53,7 @@ import {
 } from "./lib/isTrustedUrl";
 import applescript from "./lib/applescript";
 import unixify from "unixify";
+import { readdirSync, readFileSync } from "fs";
 
 const MAC_SETTINGS_SCHEME = "x-apple.systempreferences:";
 
@@ -70,9 +72,6 @@ const openOsSettingsUrl = (navigationUrl) => {
 
 app.disableHardwareAcceleration();
 
-const remoteMain = require("@electron/remote/main");
-remoteMain.initialize();
-
 
 // Protect against RPATH-based shared object hijacking on Linux
 if (process.platform === "linux") {
@@ -80,7 +79,11 @@ if (process.platform === "linux") {
   const absoluteLibPath = path.resolve(app.getAppPath(), "lib");
   // Set DT_RUNPATH instead of DT_RPATH
   process.env.LD_RUN_PATH = absoluteLibPath;
-  app.commandLine.appendSwitch('no-sandbox');
+  // The Chromium sandbox is on (V8-2589). It used to be switched off here for
+  // every Linux user. The .deb sets the setuid bit on chrome-sandbox when it
+  // installs; for an AppImage, or a system that blocks unprivileged user
+  // namespaces, the launcher passes --no-sandbox itself, which Chromium reads
+  // from the command line
 }
 
 const settings = new Store({ name: "settings" });
@@ -122,13 +125,19 @@ const windowPrefs = {
   autoHideMenuBar: true,
   skipTaskbar: true,
   show: true,
+  // The page runs with no Node access, in the Chromium sandbox, with context
+  // isolation and web security on. It reaches the main process only through
+  // the bridge in preload.js (V8-2481, V8-2598, V8-2599)
   webPreferences: {
-    nodeIntegration: true,
-    webSecurity: false,
-    contextIsolation: false,
-    sandbox: false,
-    media: false,
-    enableRemoteModule: false,
+    preload: path.join(__dirname, "preload.js"),
+    nodeIntegration: false,
+    contextIsolation: true,
+    sandbox: true,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+    nodeIntegrationInWorker: false,
+    nodeIntegrationInSubFrames: false,
+    webviewTag: false,
   },
 };
 
@@ -211,7 +220,6 @@ const focusOrCreateWindow = (mainWindow) => {
     mainWindow.show();
   } else {
     mainWindow = new BrowserWindow(windowPrefs);
-    remoteMain.enable(mainWindow.webContents);
     addNavigationControls(mainWindow);
     initMenu(mainWindow, app, focusOrCreateWindow, updater, log);
     mainWindow.loadURL(BASE_URL);
@@ -233,7 +241,6 @@ async function createWindow(show = true) {
   if (!IS_DEV && !enableDebugger) windowPrefs.resizable = false;
 
   mainWindow = new BrowserWindow(windowPrefs);
-  remoteMain.enable(mainWindow.webContents);
   addNavigationControls(mainWindow);
 
   // if (IS_DEV) loadReactDevTools(BrowserWindow);
@@ -389,7 +396,6 @@ async function createWindow(show = true) {
   server.on("server:ready", () => {
     if (!mainWindow) {
       mainWindow = new BrowserWindow(windowPrefs);
-      remoteMain.enable(mainWindow.webContents);
       addNavigationControls(mainWindow);
     }
     mainWindow.loadURL(BASE_URL);
@@ -612,8 +618,13 @@ if (!gotTheLock) {
       createWindow();
       initProtocols(mainWindow);
 
-      // override internal request origin to give express CORS policy something to check
+      // The page is loaded from a file, so its requests to the local API
+      // carry no useful Origin. Requests to that API, and only those, are
+      // given the app's own origin so the server's check can tell the app from
+      // a web page (V8-2577). Everything else keeps the Origin the page sent.
+      const localApi = [`http://127.0.0.1:${PORT}/*`, `ws://127.0.0.1:${PORT}/*`];
       session.defaultSession.webRequest.onBeforeSendHeaders(
+        { urls: localApi },
         (details, callback) => {
           const { requestHeaders } = details;
           const base = "drsprinto://main";
@@ -621,19 +632,25 @@ if (!gotTheLock) {
             Origin: base,
             Referrer: base,
           });
-          const args = { cancel: false, requestHeaders };
-          callback(args);
+          callback({ cancel: false, requestHeaders });
         }
       );
 
+      // With web security on, the browser accepts the API's answer only if
+      // Access-Control-Allow-Origin names the page's own origin, and the page
+      // is not drsprinto://main. Say so for the local API's answers; the page
+      // content security policy is in index.html and is not replaced here.
+      const pageUrl = new URL(BASE_URL);
+      const pageOrigin = pageUrl.protocol === "file:" ? "null" : pageUrl.origin;
       session.defaultSession.webRequest.onHeadersReceived(
+        { urls: [`http://127.0.0.1:${PORT}/*`] },
         (details, callback) => {
-          callback({
-            responseHeaders: {
-              ...details.responseHeaders,
-              "Content-Security-Policy": ["script-src 'self' 'unsafe-eval'"],
-            },
-          });
+          const responseHeaders = { ...details.responseHeaders };
+          Object.keys(responseHeaders)
+            .filter((name) => name.toLowerCase() === "access-control-allow-origin")
+            .forEach((name) => delete responseHeaders[name]);
+          responseHeaders["Access-Control-Allow-Origin"] = [pageOrigin];
+          callback({ responseHeaders });
         }
       );
 
@@ -694,15 +711,81 @@ app.on("window-all-closed", () => {
   // minimize to tray
 });
 
-ipcMain.on("get:env:basePath", (event, arg) => {
+// Only the app's own page may use these. A frame that has navigated away, or
+// one the app did not load, gets nothing
+const fromAppPage = (event) => {
+  const frameUrl = event.senderFrame && event.senderFrame.url;
+  return isAppPageUrl(frameUrl, BASE_URL);
+};
+
+// the page's settings, from the one settings file (V8-2599)
+ipcMain.on("settings:get", (event, key, fallback) => {
+  event.returnValue = fromAppPage(event)
+    ? readSetting(settings, key, fallback)
+    : undefined;
+});
+
+ipcMain.on("settings:set", (event, key, value) => {
+  event.returnValue =
+    fromAppPage(event) &&
+    writeSetting(settings, key, value, {
+      isDev: process.env.STETHOSCOPE_ENV === "development",
+    });
+});
+
+// the page's own log lines
+const LOG_LEVELS = ["error", "warn", "info", "debug"];
+ipcMain.on("log:write", (event, level, args) => {
+  if (!fromAppPage(event) || !LOG_LEVELS.includes(level) || !Array.isArray(args)) {
+    return;
+  }
+  // a page can send any text, so cap what it can put in the log
+  log[level]("renderer:", ...args.slice(0, 10).map((a) => String(a).slice(0, 2000)));
+});
+
+// the practice files the page reads at start: handed over as text, so the page
+// needs no file access. Only .yaml files in the app's own practices folder
+ipcMain.handle("practices:read", (event) => {
+  if (!fromAppPage(event)) return null;
   const dev = process.env.STETHOSCOPE_ENV === "development";
-  event.returnValue = unixify(
-    `${dev ? "." : process.resourcesPath}/src/practices`
-  );
+  const folder = unixify(`${dev ? "." : process.resourcesPath}/src/practices`);
+  // lists the folder rather than globbing it: the path contains the install
+  // location, and ( ) in it is glob syntax
+  const files = {};
+  readdirSync(folder)
+    .filter((file) => file.endsWith(".yaml"))
+    .forEach((file) => {
+      files[file.split(".").shift()] = readFileSync(`${folder}/${file}`, "utf8");
+    });
+  return files;
+});
+
+// opens a page in the user's browser on behalf of the page: https only, and
+// only on a Sprinto regional host (V8-2585). The base URL is parsed, so a host
+// like app.sprinto.com.evil.tld or a localhost subdomain does not pass
+ipcMain.handle("shell:openExternal", async (event, target) => {
+  if (!fromAppPage(event)) return false;
+  const isDev = process.env.STETHOSCOPE_ENV === "development";
+  let origin;
+  try {
+    origin = new URL(target).origin;
+  } catch (e) {
+    return false;
+  }
+  if (!sprintoApiBaseUrl(origin, { isDev }) || !isExternalWebUrl(target)) {
+    // development builds link to the local web app over http
+    if (!(isDev && origin === "http://localhost:5000")) {
+      log.error(`Blocked openExternal to ${target}`);
+      return false;
+    }
+  }
+  await shell.openExternal(target);
+  return true;
 });
 
 ipcMain.on("get:env:isDev", (event, arg) => {
-  event.returnValue = process.env.STETHOSCOPE_ENV === "development";
+  event.returnValue =
+    fromAppPage(event) && process.env.STETHOSCOPE_ENV === "development";
 });
 
 ipcMain.on("get:app:name", (event, arg) => {
@@ -711,6 +794,10 @@ ipcMain.on("get:app:name", (event, arg) => {
 
 // Auth related ops
 ipcMain.on("auth:storeToken", (event, token) => {
+  if (!fromAppPage(event) || typeof token !== "string" || !token) {
+    event.returnValue = false;
+    return;
+  }
   try {
     AuthService.storeAccessToken(token);
     event.returnValue = true;
@@ -720,6 +807,10 @@ ipcMain.on("auth:storeToken", (event, token) => {
 });
 
 ipcMain.on("auth:logout", (event) => {
+  if (!fromAppPage(event)) {
+    event.returnValue = false;
+    return;
+  }
   try {
     AuthService.logout();
     event.returnValue = true;
@@ -733,6 +824,7 @@ ipcMain.on("auth:logout", (event) => {
 // would block the renderer for its entire duration -- up to 46s once the
 // request timeout and retries are accounted for.
 ipcMain.handle("api:getPolicy", async (event, baseUrl) => {
+  if (!fromAppPage(event)) return null;
   // Get latest policy json from sprinto
   try {
     const isDev = process.env.STETHOSCOPE_ENV === "development";
@@ -753,6 +845,7 @@ ipcMain.handle("api:getPolicy", async (event, baseUrl) => {
 });
 
 ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
+  if (!fromAppPage(event)) return false;
   try {
     const isDev = process.env.STETHOSCOPE_ENV === "development";
     const token = AuthService.getAccessToken();

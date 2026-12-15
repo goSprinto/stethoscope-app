@@ -11,7 +11,7 @@ import "react-modern-drawer/dist/index.css";
 import ReportErrorLog from "./components/reportErrorLog";
 import Button from "./components/Button";
 
-const { ipcRenderer } = window.require("electron");
+import { ipcRenderer } from "./lib/bridge";
 const appName = ipcRenderer.sendSync("get:app:name");
 
 const converter = new showdown.Converter();

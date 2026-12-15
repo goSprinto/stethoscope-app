@@ -1,7 +1,6 @@
 /* global fetch */
 import { HOST, PASS, FAIL } from "../constants";
-const remote = window.require("@electron/remote");
-const log = remote.getGlobal("log");
+import { log } from "./bridge";
 
 // the server answers within 65s; allow for that plus the request itself
 const SCAN_TIMEOUT_MS = 90 * 1000;

@@ -1,7 +1,7 @@
 import OfflineIcon from "../icons/OfflineIcon";
 import React from "react";
 import LinkOutIcon from "../icons/LinkOutIcon";
-const { ipcRenderer } = window.require("electron");
+import { ipcRenderer } from "../lib/bridge";
 
 const OfflineSprintoApp = () => {
   return (

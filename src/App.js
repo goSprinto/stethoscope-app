@@ -14,24 +14,15 @@ import appConfig from "./config.json";
 import pkg from "../package.json";
 import ErrorMessage from "./ErrorMessage";
 import yaml from "js-yaml";
+import { ipcRenderer, settings, log, platform, openExternal } from "./lib/bridge";
 import "./App.css";
 import ConnectToSprintoApp from "./components/ConnectToSprintoApp";
 import OfflineSprintoApp from "./components/OfflineSprintoApp";
 const socket = openSocket(HOST);
 
-// CRA doesn't like importing native node modules
-// have to use window.require AFAICT
-const os = window.require("os");
-const { readFileSync, readdirSync } = window.require("fs");
-const path = window.require("path");
-const { shell, ipcRenderer } = window.require("electron");
-const Store = window.require("electron-store");
-const remote = window.require("@electron/remote");
-const log = remote.getGlobal("log");
-const platform = os.platform();
-
+// The page has no Node: it reaches the main process through the bridge
+// (src/lib/bridge.js, set up by preload.js)
 const appName = ipcRenderer.sendSync("get:app:name");
-const settings = new Store({ name: "settings" });
 
 class App extends Component {
   state = {
@@ -425,25 +416,17 @@ class App extends Component {
             policy = this.state.policy || {};
           }
 
-          const currentBasePath = ipcRenderer.sendSync("get:env:basePath");
-          // list the folder rather than glob it: the path contains the install
-          // location, and ( ) in it -- e.g. a C:\Users\name.PC(WORK) profile
-          // folder -- is glob syntax, so the pattern matched nothing and the
-          // app never got past loading
-          const files = readdirSync(currentBasePath)
-            .filter((file) => file.endsWith(".yaml"))
-            .map((file) => path.join(currentBasePath, file));
+          // the main process reads the practice files and hands over their text
+          const files = (await ipcRenderer.invoke("practices:read")) || {};
 
-          if (!files.length) {
+          if (!Object.keys(files).length) {
             reject("No files found");
             return;
           }
 
           const configs = {};
-          files.forEach((filePath) => {
-            const parts = path.parse(filePath);
-            const handle = readFileSync(filePath, "utf8");
-            configs[parts.name.split(".").shift()] = yaml.load(handle);
+          Object.entries(files).forEach(([name, handle]) => {
+            configs[name] = yaml.load(handle);
           });
           this.setState({ ...configs, policy, policyLastSyncedOn, loading: false }, () => {
             if (!this.state.scanIsRunning) {
@@ -483,7 +466,7 @@ class App extends Component {
       const fullUrl = `${baseUrl}${targetHref}`;
       // only a Sprinto regional host over https (V8-2292)
       if (isDev || sprintoApiBaseUrl(baseUrl)) {
-        shell.openExternal(fullUrl);
+        openExternal(fullUrl);
       } else {
         log.error("blocked navigation to untrusted URL", fullUrl);
       }
@@ -502,7 +485,7 @@ class App extends Component {
     if (targetHref) {
       const fullUrl = `${url}${targetHref}`;
       if (isDev || sprintoApiBaseUrl(url)) {
-        shell.openExternal(fullUrl);
+        openExternal(fullUrl);
       } else {
         log.error(`Blocked navigation to untrusted URL: ${fullUrl}`);
       }
