@@ -190,6 +190,9 @@
       "requestedExecutionLevel": "asInvoker",
       "signtoolOptions": {
         "sign": "./scripts/windowsSign.js",
+        "publisherName": [
+          "Sprinto Technologies Private Limited"
+        ],
         "signingHashAlgorithms": [
           "sha256"
         ],

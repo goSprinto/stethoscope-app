@@ -18,4 +18,23 @@ describe("update feed", () => {
     );
     expect(devFeed.url).toMatch(/^https:\/\//);
   });
+
+  // electron-updater checks a downloaded Windows installer's Authenticode
+  // signer only if app-update.yml carries publisherName. electron-builder
+  // writes it from build.win.signtoolOptions.publisherName; with the custom
+  // sign hook it cannot read the name from the certificate, so it must be set
+  // (V8-2596, V8-2295)
+  describe("Windows update signature check", () => {
+    const win = pkg.build.win;
+
+    it("names the publisher whose signature an update must carry", () => {
+      expect(win.signtoolOptions.publisherName).toEqual([
+        "Sprinto Technologies Private Limited",
+      ]);
+    });
+
+    it("does not turn the signature check off", () => {
+      expect(win.verifyUpdateCodeSignature).not.toBe(false);
+    });
+  });
 });
