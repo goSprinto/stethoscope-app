@@ -56,38 +56,37 @@ describe("removeLegacyCredentials", () => {
 
   test("removes the old file and disconnects the device", () => {
     fs.writeFileSync(path.join(dir, LEGACY_AUTH_FILE), "encrypted-with-the-shipped-key");
-    const settings = makeSettings({
-      isSprintoAppConnected: true,
-      firstName: "Asha",
-      sprintoAPPBaseUrl: "https://app.sprinto.com",
-    });
-    expect(removeLegacyCredentials({ userDataPath: dir, fs, settings, log })).toBe(true);
+    const endSession = jest.fn();
+    expect(removeLegacyCredentials({ userDataPath: dir, fs, endSession, log })).toBe(true);
     expect(fs.existsSync(path.join(dir, LEGACY_AUTH_FILE))).toBe(false);
-    expect(settings.data).toEqual({ isSprintoAppConnected: false, firstName: null });
+    expect(endSession).toHaveBeenCalledTimes(1);
   });
 
   test("does nothing when there is no old file", () => {
-    const settings = makeSettings({ isSprintoAppConnected: true });
-    expect(removeLegacyCredentials({ userDataPath: dir, fs, settings, log })).toBe(false);
-    expect(settings.data.isSprintoAppConnected).toBe(true);
+    const endSession = jest.fn();
+    expect(removeLegacyCredentials({ userDataPath: dir, fs, endSession, log })).toBe(false);
+    expect(endSession).not.toHaveBeenCalled();
   });
 
   test("keeps the session when the old file cannot be removed", () => {
-    const settings = makeSettings({ isSprintoAppConnected: true });
+    const endSession = jest.fn();
     const stubFs = { existsSync: () => true, unlinkSync: () => { throw new Error("EPERM"); } };
-    expect(removeLegacyCredentials({ userDataPath: dir, fs: stubFs, settings, log })).toBe(false);
-    expect(settings.data.isSprintoAppConnected).toBe(true);
+    expect(removeLegacyCredentials({ userDataPath: dir, fs: stubFs, endSession, log })).toBe(false);
+    expect(endSession).not.toHaveBeenCalled();
   });
 });
 
 describe("checkStoredSession (V8-2587)", () => {
-  const run = (data, { token = "tok", result = { ok: true } } = {}) => {
+  const run = (data, { token = "tok", result = { ok: true }, platform = "darwin", tokenAfter = token } = {}) => {
     const settings = makeSettings(data);
     const endSession = jest.fn();
+    let calls = 0;
     const verifyConnection = jest.fn(async () => result);
     return checkStoredSession({
       settings,
-      getToken: () => token,
+      platform,
+      // the token as read before the check, then as read after it
+      getToken: () => (calls++ === 0 ? token : tokenAfter),
       getPolicy: jest.fn(),
       verifyConnection,
       endSession,
@@ -126,6 +125,18 @@ describe("checkStoredSession (V8-2587)", () => {
     const r = await run(connected, { result: { ok: false, reason: "rejected", status: 401 } });
     expect(r.outcome).toBe("ended");
     expect(r.endSession).toHaveBeenCalled();
+  });
+
+  test("a rejection of the old token does not end a session the user has since renewed", async () => {
+    const r = await run(connected, { result: { ok: false, reason: "rejected" }, tokenAfter: "new-token" });
+    expect(r.outcome).toBe("valid");
+    expect(r.endSession).not.toHaveBeenCalled();
+  });
+
+  test("on Linux an unreadable token (keyring still locked at login) is not a sign-out", async () => {
+    const r = await run(connected, { token: null, platform: "linux" });
+    expect(r.outcome).toBe("unchecked");
+    expect(r.endSession).not.toHaveBeenCalled();
   });
 
   test("keeps the session when Sprinto cannot be reached", async () => {
@@ -171,5 +182,24 @@ describe("tightenPermissions (V8-2588)", () => {
     const stubFs = { statSync: jest.fn(), chmodSync: jest.fn(), readdirSync: jest.fn() };
     expect(tightenPermissions("C:\\x", { fs: stubFs, platform: "win32", log })).toBe(0);
     expect(stubFs.chmodSync).not.toHaveBeenCalled();
+  });
+});
+
+describe("one routine ends a session (V8-2586)", () => {
+  const start = fs.readFileSync(path.join(__dirname, "../start.js"), "utf8");
+  const body = start.slice(start.indexOf("function endSession()"), start.indexOf("function prepareDataFolder"));
+
+  test("clears the token, the connection, the host, and what the last session left", () => {
+    expect(body).toContain("AuthService.logout()");
+    expect(body).toContain('"isSprintoAppConnected", false');
+    expect(body).toContain("sprintoAPPBaseUrl");
+    expect(body).not.toMatch(/delete\("sprintoAPPBaseUrl"\)/);
+    ["deviceLogLastReportedOn", "scanResult", "policyLastSyncedOn"].forEach((key) => expect(body).toContain(key));
+  });
+
+  test("logout, a rejected token and the upgrade all use it", () => {
+    expect(start).toMatch(/ipcMain\.on\("auth:logout"[\s\S]*?endSession\(\);/);
+    expect(start).toMatch(/checkStoredSession\([\s\S]*?\bendSession,/);
+    expect(start).toMatch(/removeLegacyCredentials\(\{[^}]*endSession/);
   });
 });

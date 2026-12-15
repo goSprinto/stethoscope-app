@@ -8,7 +8,7 @@ import path from "path";
 export const LEGACY_AUTH_FILE = "sprintoAuth.json";
 
 // returns true when a legacy file was found and removed
-export function removeLegacyCredentials({ userDataPath, fs, settings, log }) {
+export function removeLegacyCredentials({ userDataPath, fs, endSession, log }) {
   const file = path.join(userDataPath, LEGACY_AUTH_FILE);
   if (!fs.existsSync(file)) return false;
   try {
@@ -17,9 +17,7 @@ export function removeLegacyCredentials({ userDataPath, fs, settings, log }) {
     log.error(`Could not remove the old credential file: ${err.message}`);
     return false;
   }
-  settings.set("isSprintoAppConnected", false);
-  settings.set("firstName", null);
-  settings.delete("sprintoAPPBaseUrl");
+  endSession();
   log.warn("Removed the old credential file; the device must connect again");
   return true;
 }
