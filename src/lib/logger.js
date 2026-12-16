@@ -31,7 +31,8 @@ if (!global.log) {
         datePattern: "YYYY-MM-DD",
         dirname: path.resolve(userDataPath),
         zippedArchive: true,
-        maxSize: "20m",
+        // no maxSize: with it, file-stream-rotator uses the log's path as a regular
+        // expression, and throws when the user's folder name has an unmatched ( ) [
         maxFiles,
         format: winston.format.combine(
           winston.format.timestamp(),
