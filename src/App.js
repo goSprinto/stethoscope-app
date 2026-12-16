@@ -9,7 +9,13 @@ import openSocket from "socket.io-client";
 import { sprintoApiBaseUrl, storedBaseUrlAction } from "./lib/originCheck";
 import moment from "moment";
 import classNames from "classnames";
-import { HOST, SETTINGS } from "./constants";
+import {
+  HOST,
+  MAX_RETRIES,
+  FIRST_RETRY_DELAY_MS,
+  RETRY_BACKOFF_FACTOR,
+  SETTINGS,
+} from "./constants";
 import appConfig from "./config.json";
 import pkg from "../package.json";
 import ErrorMessage from "./ErrorMessage";
@@ -79,7 +85,11 @@ class App extends Component {
     signInNeeded: null,
   };
 
+  retryTimer = null;
+  retriesUsed = 0;
+
   componentWillUnmount = () => {
+    clearTimeout(this.retryTimer);
     this.setState({ scanIsRunning: false });
   };
 
@@ -168,6 +178,7 @@ class App extends Component {
       // const { notificationOnViolation = false } = args
       if (!this.state.scanIsRunning) {
         ipcRenderer.send("scan:init");
+        this.resetRetries();
         // re-fetch the policy on every automatic scan: the server and window
         // are no longer restarted between scans, so this is the only place a
         // policy change made in Sprinto reaches an app that keeps running.
@@ -389,14 +400,40 @@ class App extends Component {
         baseUrl
       );
 
-      // store current result in local storage
-      await settings.set("scanResult", policy.validate);
-
-      // update deviceLogLastReportedOn if api call success
       if (status === true) {
+        settings.set(SETTINGS.SCAN_RESULT, policy.validate);
         this.onDeviceLogRecorded();
+      } else {
+        // a failed send may still have reached Sprinto, so the last accepted
+        // result is no longer known to be what it has: always report next time
+        settings.delete(SETTINGS.SCAN_RESULT);
+        this.retryLater();
       }
     }
+  };
+
+  /**
+   * Scans again after a failed policy fetch or report. A new scan rather than
+   * the same report, so what Sprinto gets is current
+   */
+  retryLater = () => {
+    if (this.retryTimer || this.retriesUsed >= MAX_RETRIES) return;
+    const delay =
+      FIRST_RETRY_DELAY_MS * Math.max(1, this.retriesUsed * RETRY_BACKOFF_FACTOR);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      const { isSprintoAppConnected, signInNeeded, scanIsRunning } = this.state;
+      if (isSprintoAppConnected && !signInNeeded && !scanIsRunning) {
+        this.loadPractices();
+      }
+    }, delay);
+    this.retriesUsed += 1;
+  };
+
+  resetRetries = () => {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retriesUsed = 0;
   };
 
   handleErrorYAML = (
@@ -436,6 +473,8 @@ class App extends Component {
             if (policy) {
               policyLastSyncedOn = new Date();
               settings.set("policyLastSyncedOn", policyLastSyncedOn);
+            } else {
+              this.retryLater();
             }
           }
 
