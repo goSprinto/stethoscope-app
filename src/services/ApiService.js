@@ -132,6 +132,29 @@ export default class ApiService {
     }
   }
 
+  // tells Sprinto to revoke this device token (V8-2581). One try: the user
+  // has already disconnected, so a failure only means the token stays valid
+  // on the server until it is revoked another way
+  static async disconnect(baseUrl, token) {
+    try {
+      await this.makeRequest({
+        method: 'post',
+        url: `${baseUrl}/drsprinto/api/v1/disconnect`,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "User-Agent": process.env.USER_AGENT,
+        }
+      }, API_RETRY_ATTEMPTS);
+      return true;
+    } catch (err) {
+      log.error("services-->api:disconnect", {
+        err: describeError(err),
+        baseUrl,
+      });
+      return false;
+    }
+  }
+
   static async getPolicy(baseUrl, token) {
     try {
       const response = await this.makeRequest({
