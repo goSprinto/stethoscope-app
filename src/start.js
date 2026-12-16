@@ -43,6 +43,7 @@ import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
 import verifyConnection from "./lib/verifyConnection";
 import { sprintoApiBaseUrl } from "./lib/originCheck";
+import { canOpenExternal } from "./lib/openExternal";
 import { readSetting, writeSetting } from "./lib/rendererSettings";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
@@ -778,18 +779,9 @@ ipcMain.handle("practices:read", (event) => {
 ipcMain.handle("shell:openExternal", async (event, target) => {
   if (!fromAppPage(event)) return false;
   const isDev = process.env.STETHOSCOPE_ENV === "development";
-  let origin;
-  try {
-    origin = new URL(target).origin;
-  } catch (e) {
+  if (!canOpenExternal(target, { isDev })) {
+    log.error(`Blocked openExternal to ${target}`);
     return false;
-  }
-  if (!sprintoApiBaseUrl(origin, { isDev }) || !isExternalWebUrl(target)) {
-    // development builds link to the local web app over http
-    if (!(isDev && origin === "http://localhost:5000")) {
-      log.error(`Blocked openExternal to ${target}`);
-      return false;
-    }
   }
   await shell.openExternal(target);
   return true;

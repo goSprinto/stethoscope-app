@@ -331,7 +331,7 @@ class App extends Component {
     const {
       data: { policy = {}, device = {} },
     } = Object(result);
-    const scannedBy = remote ? remoteLabel : appName;
+    const scannedBy = remoteScan ? remoteLabel : appName;
 
     const newState = {
       result: policy.validate,
