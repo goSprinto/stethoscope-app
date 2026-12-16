@@ -48,7 +48,7 @@ import { checkStoredSession } from "./lib/sessionCheck";
 import { tightenPermissions } from "./lib/ownerOnly";
 import { canProtectToken } from "./lib/canProtectToken";
 import { reportProblem, createReportLimiter } from "./lib/reportGuard";
-import { sprintoApiBaseUrl } from "./lib/originCheck";
+import { sprintoApiBaseUrl, hostAfterSessionEnd } from "./lib/originCheck";
 import { canOpenExternal } from "./lib/openExternal";
 import { readSetting, writeSetting } from "./lib/rendererSettings";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
@@ -110,11 +110,17 @@ function endSession() {
   AuthService.logout();
   settings.set("isSprintoAppConnected", false);
   settings.set("firstName", null);
+  // keep the user's own regional host (EU, India...) so the Connect link still
+  // opens their region; anything that is not an allowed Sprinto host goes back
+  // to the build's default
+  const isDev = process.env.STETHOSCOPE_ENV === "development";
   settings.set(
     "sprintoAPPBaseUrl",
-    process.env.STETHOSCOPE_ENV === "development"
-      ? "http://localhost:5000"
-      : config.apiBaseUrl
+    hostAfterSessionEnd(
+      settings.get("sprintoAPPBaseUrl"),
+      isDev ? "http://localhost:5000" : config.apiBaseUrl,
+      { isDev }
+    )
   );
   ["deviceLogLastReportedOn", "scanResult", "policyLastSyncedOn"].forEach(
     (key) => settings.delete(key)
@@ -875,12 +881,17 @@ ipcMain.on("auth:storeToken", (event, token) => {
     // a sync call must always be answered. The user is told why nothing
     // happened instead of seeing nothing
     event.returnValue = false;
-    dialog.showErrorBox(
-      `${app.name} could not connect`,
-      canProtectToken(safeStorage)
+    // not showErrorBox: it blocks the main process (the local API and every
+    // other IPC call) until the box is closed
+    askUser({
+      type: "error",
+      title: `${app.name} could not connect`,
+      message: `${app.name} could not connect`,
+      detail: canProtectToken(safeStorage)
         ? "The connection could not be saved. Check that the app's data folder is writable, then connect again."
-        : "The device's secure storage (keychain or keyring) is not available, so the connection cannot be saved. Unlock or set up the keyring, then connect again."
-    );
+        : "The device's secure storage (keychain or keyring) is not available, so the connection cannot be saved. Unlock or set up the keyring, then connect again. On Linux, if a keyring such as gnome-keyring or KWallet is running but was not detected, start the app with --password-store=gnome-libsecret (or kwallet5 / kwallet6).",
+      buttons: ["OK"],
+    }).catch(() => {});
   }
 });
 

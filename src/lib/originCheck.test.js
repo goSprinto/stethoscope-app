@@ -179,3 +179,14 @@ describe("storedBaseUrlAction", () => {
     expect(storedBaseUrlAction("http://127.0.0.1:8899", false)).toBe("default");
   });
 });
+
+describe("hostAfterSessionEnd", () => {
+  const { hostAfterSessionEnd } = require("./originCheck");
+  test("keeps the user's regional Sprinto host", () => {
+    expect(hostAfterSessionEnd("https://eu.sprinto.com", "https://app.sprinto.com")).toBe("https://eu.sprinto.com");
+  });
+  test("replaces a host that is not a Sprinto host, or none", () => {
+    expect(hostAfterSessionEnd("https://evil.example", "https://app.sprinto.com")).toBe("https://app.sprinto.com");
+    expect(hostAfterSessionEnd(undefined, "https://app.sprinto.com")).toBe("https://app.sprinto.com");
+  });
+});

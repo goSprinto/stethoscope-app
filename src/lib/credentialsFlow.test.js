@@ -127,6 +127,12 @@ describe("checkStoredSession (V8-2587)", () => {
     expect(r.endSession).toHaveBeenCalled();
   });
 
+  test("a 403 (a proxy or firewall can send one) does not sign the user out", async () => {
+    const r = await run(connected, { result: { ok: false, reason: "rejected", status: 403 } });
+    expect(r.outcome).toBe("unchecked");
+    expect(r.endSession).not.toHaveBeenCalled();
+  });
+
   test("a rejection of the old token does not end a session the user has since renewed", async () => {
     const r = await run(connected, { result: { ok: false, reason: "rejected" }, tokenAfter: "new-token" });
     expect(r.outcome).toBe("valid");
