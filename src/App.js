@@ -14,6 +14,7 @@ import {
   MAX_RETRIES,
   FIRST_RETRY_DELAY_MS,
   RETRY_BACKOFF_FACTOR,
+  SAVED_CHECK_DELAY_MS,
   SETTINGS,
 } from "./constants";
 import appConfig from "./config.json";
@@ -83,13 +84,18 @@ class App extends Component {
     sprintoAPPBaseUrl: null,
     // Sprinto refused the saved token (signInState)
     signInNeeded: null,
+    // when Sprinto last saved a report from this device, if it says
+    lastRecordedAt: null,
   };
 
   retryTimer = null;
   retriesUsed = 0;
+  savedCheckTimer = null;
+  hasResentUnsavedReport = false;
 
   componentWillUnmount = () => {
     clearTimeout(this.retryTimer);
+    clearTimeout(this.savedCheckTimer);
     this.setState({ scanIsRunning: false });
   };
 
@@ -394,7 +400,7 @@ class App extends Component {
       this.state.isSprintoAppConnected &&
       Boolean(device) && device.deviceId !== null
     ) {
-      const { accepted, refused } = await ipcRenderer.invoke(
+      const { accepted, refused, receivedAt } = await ipcRenderer.invoke(
         "api:reportDevice",
         policy.validate,
         device,
@@ -404,6 +410,7 @@ class App extends Component {
       if (accepted) {
         settings.set(SETTINGS.SCAN_RESULT, policy.validate);
         this.onDeviceLogRecorded();
+        if (receivedAt) this.checkSavedLater(receivedAt);
       } else {
         // a failed send may still have reached Sprinto, so the last accepted
         // result is no longer known to be what it has: always report next time
@@ -435,6 +442,42 @@ class App extends Component {
     clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.retriesUsed = 0;
+    this.hasResentUnsavedReport = false;
+  };
+
+  fetchPolicy = async (baseUrl) => {
+    const answer = await ipcRenderer.invoke("api:getPolicy", baseUrl);
+    if (!answer) return {};
+    if (answer.lastRecordedAt !== undefined) {
+      this.setState({ lastRecordedAt: answer.lastRecordedAt });
+    }
+    return answer;
+  };
+
+  /**
+   * Accepted isn't saved: Sprinto can still fail to save the report afterwards.
+   * Checks that once, and scans and reports again if it wasn't saved
+   */
+  checkSavedLater = (receivedAt) => {
+    clearTimeout(this.savedCheckTimer);
+    this.savedCheckTimer = setTimeout(async () => {
+      const { isSprintoAppConnected, signInNeeded } = this.state;
+      if (!isSprintoAppConnected || signInNeeded) return;
+      const { lastRecordedAt } = await this.fetchPolicy(
+        settings.get(SETTINGS.SPRINTO_APP_BASE_URL)
+      );
+      // both times are Sprinto's, so this device's clock doesn't matter
+      const isUnsaved =
+        lastRecordedAt !== undefined &&
+        new Date(lastRecordedAt) < new Date(receivedAt);
+      if (!isUnsaved) return;
+      log.error(`Report received at ${receivedAt} was not saved by Sprinto`);
+      if (this.hasResentUnsavedReport) return;
+      this.hasResentUnsavedReport = true;
+      // makes the next scan report even if nothing changed
+      settings.delete(SETTINGS.SCAN_RESULT);
+      this.loadPractices();
+    }, SAVED_CHECK_DELAY_MS);
   };
 
   handleErrorYAML = (
@@ -470,7 +513,7 @@ class App extends Component {
             this.setState({ isSprintoAppConnected: false });
           }
           if (isStillConnected) {
-            policy = await ipcRenderer.invoke("api:getPolicy", baseUrl);
+            ({ policy } = await this.fetchPolicy(baseUrl));
             if (policy) {
               policyLastSyncedOn = new Date();
               settings.set("policyLastSyncedOn", policyLastSyncedOn);
@@ -796,6 +839,7 @@ class App extends Component {
               scannedBy={scannedBy}
               onExpandPolicyViolation={this.handleHighlightRescanButton}
               deviceLogLastReportedOn={deviceLogLastReportedOn}
+              lastRecordedAt={this.state.lastRecordedAt}
               highlightRescan={highlightRescan}
               instructions={instructions}
               reportingAppURI={reportingAppURI}

@@ -80,7 +80,9 @@ beforeEach(() => {
     [SETTINGS.SPRINTO_APP_BASE_URL]: "https://app.sprinto.com",
   });
   ipcRenderer.invoke.mockImplementation(async (channel) =>
-    channel === "api:getPolicy" ? policyFromSprinto : undefined
+    channel === "api:getPolicy"
+      ? policyFromSprinto && { policy: policyFromSprinto }
+      : undefined
   );
   jest.spyOn(Stethoscope, "validate").mockResolvedValue({
     device: {},

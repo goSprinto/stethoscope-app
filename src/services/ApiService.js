@@ -111,7 +111,7 @@ export default class ApiService {
 
   static async reportDevice(baseUrl, token, data) {
     try {
-      await this.makeRequest({
+      const response = await this.makeRequest({
         method: 'post',
         url: `${baseUrl}/drsprinto/api/v1/reportDevice`,
         data: { data },
@@ -120,8 +120,9 @@ export default class ApiService {
           "User-Agent": process.env.USER_AGENT,
         }
       });
-    
-      return true;
+
+      // absent from older servers
+      return { receivedAt: response?.receivedAt };
     } catch (err) {
       log.error("services-->api:reportDevice", {
         err: describeError(err),
@@ -143,7 +144,9 @@ export default class ApiService {
         }
       });
       
-      return response.policy;
+      // lastRecordedAt: when Sprinto last saved a report from this device. null if
+      // never; absent from older servers and when Sprinto couldn't look it up
+      return { policy: response.policy, lastRecordedAt: response.lastRecordedAt };
     } catch (err) {
       log.error("services-->api:getPolicy", {
         err: describeError(err),

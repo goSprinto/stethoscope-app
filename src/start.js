@@ -842,10 +842,10 @@ ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
     const data = { ...result, device };
     const apiBaseUrl = checkedBaseUrl(baseUrl, "api:reportDevice");
     if (!apiBaseUrl) return { accepted: false };
-    await signInNotice.watch(() =>
+    const { receivedAt } = await signInNotice.watch(() =>
       ApiService.reportDevice(apiBaseUrl, token, data, isDev)
     );
-    return { accepted: true };
+    return { accepted: true, receivedAt };
   } catch (err) {
     return { accepted: false, refused: isReportRefused(err) };
   }
