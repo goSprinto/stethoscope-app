@@ -142,7 +142,8 @@ async function main () {
     // the build turns off Node's inspector (an Electron fuse), so Playwright's
     // electron.launch can't attach; drive the page over the remote debugging port
     const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'drsprinto-smoke-'))
-    child = spawn(executablePath, ['testMode', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${userData}`], { stdio: 'ignore' })
+    // the packaged app refuses a debugging port unless this is set
+    child = spawn(executablePath, ['testMode', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${userData}`], { stdio: 'ignore', env: { ...process.env, DRSPRINTO_ALLOW_DEBUG_PORT: '1' } })
     let window
     for (let i = 0; i < 60 && !window; i++) {
       await new Promise(resolve => setTimeout(resolve, 1000))
