@@ -9,7 +9,13 @@ import openSocket from "socket.io-client";
 import { sprintoApiBaseUrl, storedBaseUrlAction } from "./lib/originCheck";
 import moment from "moment";
 import classNames from "classnames";
-import { HOST, RETRY_DELAYS_MS, SETTINGS } from "./constants";
+import {
+  HOST,
+  MAX_RETRIES,
+  FIRST_RETRY_DELAY_MS,
+  RETRY_BACKOFF_FACTOR,
+  SETTINGS,
+} from "./constants";
 import appConfig from "./config.json";
 import pkg from "../package.json";
 import ErrorMessage from "./ErrorMessage";
@@ -411,14 +417,16 @@ class App extends Component {
    * the same report, so what Sprinto gets is current
    */
   retryLater = () => {
-    if (this.retryTimer || this.retriesUsed >= RETRY_DELAYS_MS.length) return;
+    if (this.retryTimer || this.retriesUsed >= MAX_RETRIES) return;
+    const delay =
+      FIRST_RETRY_DELAY_MS * Math.max(1, this.retriesUsed * RETRY_BACKOFF_FACTOR);
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       const { isSprintoAppConnected, signInNeeded, scanIsRunning } = this.state;
       if (isSprintoAppConnected && !signInNeeded && !scanIsRunning) {
         this.loadPractices();
       }
-    }, RETRY_DELAYS_MS[this.retriesUsed]);
+    }, delay);
     this.retriesUsed += 1;
   };
 

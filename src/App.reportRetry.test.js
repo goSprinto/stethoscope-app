@@ -158,16 +158,18 @@ describe("a report Sprinto didn't accept", () => {
     expect(reports()).toEqual([ENCRYPTED, NOT_ENCRYPTED]);
   });
 
-  it("is retried after 1, 5 and 15 minutes, then left to the next automatic scan", async () => {
+  it("is retried after 1, 5 and 10 minutes, then left to the next automatic scan", async () => {
     reportAccepted = false;
     await startApp();
 
-    await wait(1 * MINUTE);
-    expect(reports()).toHaveLength(2);
-    await wait(5 * MINUTE);
-    expect(reports()).toHaveLength(3);
-    await wait(15 * MINUTE);
-    expect(reports()).toHaveLength(4);
+    let sent = 1;
+    for (const minutes of [1, 5, 10]) {
+      await wait(minutes * MINUTE - 1);
+      expect(reports()).toHaveLength(sent);
+      await wait(1);
+      sent += 1;
+      expect(reports()).toHaveLength(sent);
+    }
     await wait(60 * MINUTE);
     expect(reports()).toHaveLength(4);
 

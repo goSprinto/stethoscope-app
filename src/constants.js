@@ -19,9 +19,12 @@ const UNSUPPORTED = "UNSUPPORTED";
 
 const MINIMUM_AUTOSCAN_INTERVAL_SECONDS = 60 * 5;
 
-// waits before scanning again when Sprinto couldn't be reached, each counted
-// from the previous try; after the last, the next automatic scan takes over
-const RETRY_DELAYS_MS = Object.freeze([1, 5, 15].map((minutes) => minutes * 60 * 1000));
+// scanning again when Sprinto couldn't be reached. The first retry waits
+// FIRST_RETRY_DELAY_MS, and retry n + 1 waits n * RETRY_BACKOFF_FACTOR times
+// that: 1, 5 and 10 minutes, each counted from the previous try
+const MAX_RETRIES = 3;
+const FIRST_RETRY_DELAY_MS = 60 * 1000;
+const RETRY_BACKOFF_FACTOR = 5;
 
 const PORT = 37370;
 const HOST = `http://127.0.0.1:${PORT}`;
@@ -105,7 +108,9 @@ export {
   NEVER,
   IF_SUPPORTED,
   MINIMUM_AUTOSCAN_INTERVAL_SECONDS,
-  RETRY_DELAYS_MS,
+  MAX_RETRIES,
+  FIRST_RETRY_DELAY_MS,
+  RETRY_BACKOFF_FACTOR,
   ON,
   OFF,
   UNKNOWN,
