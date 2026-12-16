@@ -126,6 +126,21 @@ describe("App started without a policy", () => {
   });
 });
 
+describe("App with a scan still running when the next one is due", () => {
+  it("skips that scan but still schedules the one after it", async () => {
+    policyFromSprinto = POLICY;
+    await startApp();
+    Stethoscope.validate.mockReturnValueOnce(new Promise(() => {}));
+    await autoscan();
+    const scheduled = scansScheduled();
+
+    await autoscan();
+
+    expect(Stethoscope.validate).toHaveBeenCalledTimes(2);
+    expect(scansScheduled()).toBe(scheduled + 1);
+  });
+});
+
 describe("App after a failed scan", () => {
   beforeEach(() => {
     policyFromSprinto = POLICY;

@@ -26,3 +26,20 @@ describe('Stethoscope.validate', () => {
     })
   })
 })
+
+describe('a scan that never answers', () => {
+  afterEach(() => jest.useRealTimers())
+
+  it.each([
+    ['validate', () => Stethoscope.validate({})],
+    ['getDeviceInfo', () => Stethoscope.getDeviceInfo()]
+  ])('makes %s give up after 90 seconds', async (_, scan) => {
+    jest.useFakeTimers()
+    global.fetch = jest.fn((url, { signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))
+    }))
+    const result = expect(scan()).rejects.toThrow('Scan timed out')
+    jest.advanceTimersByTime(90 * 1000)
+    await result
+  })
+})

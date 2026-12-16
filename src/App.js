@@ -176,8 +176,9 @@ class App extends Component {
     // trigger scan from main process
     ipcRenderer.on("autoscan:start", (args = {}) => {
       // const { notificationOnViolation = false } = args
+      // schedules the next automatic scan, so send it even if this one is skipped
+      ipcRenderer.send("scan:init");
       if (!this.state.scanIsRunning) {
-        ipcRenderer.send("scan:init");
         this.resetRetries();
         // re-fetch the policy on every automatic scan: the server and window
         // are no longer restarted between scans, so this is the only place a
@@ -393,21 +394,21 @@ class App extends Component {
       this.state.isSprintoAppConnected &&
       Boolean(device) && device.deviceId !== null
     ) {
-      const status = await ipcRenderer.invoke(
+      const { accepted, refused } = await ipcRenderer.invoke(
         "api:reportDevice",
         policy.validate,
         device,
         baseUrl
       );
 
-      if (status === true) {
+      if (accepted) {
         settings.set(SETTINGS.SCAN_RESULT, policy.validate);
         this.onDeviceLogRecorded();
       } else {
         // a failed send may still have reached Sprinto, so the last accepted
         // result is no longer known to be what it has: always report next time
         settings.delete(SETTINGS.SCAN_RESULT);
-        this.retryLater();
+        if (!refused) this.retryLater();
       }
     }
   };

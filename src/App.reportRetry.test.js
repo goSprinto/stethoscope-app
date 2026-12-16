@@ -51,6 +51,7 @@ let root;
 // what Sprinto answers, and what the scan finds
 let policyFromSprinto;
 let reportAccepted;
+let reportRefused;
 let scanFinds;
 
 const settle = () =>
@@ -90,6 +91,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   policyFromSprinto = POLICY;
   reportAccepted = true;
+  reportRefused = false;
   scanFinds = ENCRYPTED;
   Object.keys(mockSettings).forEach((key) => delete mockSettings[key]);
   // reported an hour ago, so only a changed result makes the app report
@@ -109,7 +111,8 @@ beforeEach(() => {
   );
   ipcRenderer.invoke.mockImplementation(async (channel) => {
     if (channel === "api:getPolicy") return policyFromSprinto;
-    if (channel === "api:reportDevice") return reportAccepted;
+    if (channel === "api:reportDevice")
+      return { accepted: reportAccepted, refused: reportRefused };
     return undefined;
   });
   jest.spyOn(Stethoscope, "validate").mockImplementation(async () => {
@@ -190,6 +193,18 @@ describe("a report Sprinto didn't accept", () => {
     expect(calls("api:getPolicy")).toHaveLength(2);
   });
 
+  it("is not retried if Sprinto refused the report itself, only sent by the next automatic scan", async () => {
+    reportAccepted = false;
+    reportRefused = true;
+    await startApp();
+
+    await wait(60 * MINUTE);
+    expect(reports()).toHaveLength(1);
+
+    await autoscan();
+    expect(reports()).toHaveLength(2);
+  });
+
   it("is not retried while the device has to sign in again", async () => {
     reportAccepted = false;
     await startApp();
@@ -221,11 +236,26 @@ describe("a policy that couldn't be fetched", () => {
     await autoscan();
     const fetched = calls("api:getPolicy").length;
 
-    await wait(60 * MINUTE);
-    await wait(60 * MINUTE);
-    await wait(60 * MINUTE);
-    await wait(60 * MINUTE);
+    // two timers would fetch again at 1 and 5 minutes, one does at 1 and 6
+    await wait(1 * MINUTE);
+    expect(calls("api:getPolicy")).toHaveLength(fetched + 1);
+    await wait(5 * MINUTE - 1);
+    expect(calls("api:getPolicy")).toHaveLength(fetched + 1);
+    await wait(1);
+    expect(calls("api:getPolicy")).toHaveLength(fetched + 2);
+  });
 
-    expect(calls("api:getPolicy")).toHaveLength(fetched + 3);
+  it("starts its retries over at an automatic scan", async () => {
+    policyFromSprinto = null;
+    await startApp();
+    await wait(1 * MINUTE);
+    // the second retry is due in 5 minutes; this scan replaces it
+    await autoscan();
+    const fetched = calls("api:getPolicy").length;
+
+    await wait(1 * MINUTE);
+    expect(calls("api:getPolicy")).toHaveLength(fetched + 1);
+    await wait(5 * MINUTE - 1);
+    expect(calls("api:getPolicy")).toHaveLength(fetched + 1);
   });
 });

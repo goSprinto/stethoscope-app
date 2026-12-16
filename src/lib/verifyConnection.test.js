@@ -1,4 +1,4 @@
-import verifyConnection, { connectionFailure } from "./verifyConnection";
+import verifyConnection, { connectionFailure, isReportRefused } from "./verifyConnection";
 
 const httpError = (status) => Object.assign(new Error(`HTTP error ${status}`), { response: { status } });
 
@@ -49,5 +49,19 @@ describe("connectionFailure", () => {
     const failure = connectionFailure(err);
     expect(failure.reason).toBe("unreachable");
     expect(failure.code).toBeUndefined();
+  });
+});
+
+describe("isReportRefused", () => {
+  it.each([400, 403, 413, 422])("is true for a %i, which another try can't fix", (status) => {
+    expect(isReportRefused(httpError(status))).toBe(true);
+  });
+
+  it.each([401, 408, 429, 500, 503])("is false for a %i", (status) => {
+    expect(isReportRefused(httpError(status))).toBe(false);
+  });
+
+  it("is false when there was no answer", () => {
+    expect(isReportRefused(new TypeError("fetch failed"))).toBe(false);
   });
 });

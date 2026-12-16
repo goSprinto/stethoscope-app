@@ -79,6 +79,20 @@ const handleValidate = (result, partitions, device, practices, platform) => {
   }, partitions);
 };
 
+// a scan that never answers would keep scanIsRunning set and skip every later
+// automatic scan; give up after SCAN_TIMEOUT_MS
+const requestScan = async (options) => {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), SCAN_TIMEOUT_MS);
+  try {
+    return await fetch(`${HOST}/scan`, { ...options, signal: controller.signal });
+  } catch (err) {
+    throw err.name === "AbortError" ? new Error("Scan timed out") : err;
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
 export default class Stethoscope {
   static partitionSecurityInfo(policy, result, device, practices, platform) {
     const partitions = {
@@ -101,14 +115,7 @@ export default class Stethoscope {
       body: JSON.stringify({ query, variables: { policy } }),
     };
 
-    // a scan that never answers would keep scanIsRunning set and skip every
-    // later automatic scan; give up after SCAN_TIMEOUT_MS
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), SCAN_TIMEOUT_MS);
-    options.signal = controller.signal;
-
-    fetch(`${HOST}/scan`, options)
-      .finally(() => clearTimeout(timeout))
+    requestScan(options)
       .then((res) => {
         switch (res.status) {
           case 200:
@@ -136,8 +143,6 @@ export default class Stethoscope {
       .catch((err) => {
         if (err.message === "retry") {
           return this.__repeatRequest(policy, resolve, reject);
-        } else if (err.name === "AbortError") {
-          reject(new Error("Scan timed out"));
         } else {
           reject(err);
         }
@@ -171,7 +176,7 @@ export default class Stethoscope {
     };
 
     return new Promise((resolve, reject) => {
-      fetch(`${HOST}/scan`, options)
+      requestScan(options)
         .then((res) => {
           switch (res.status) {
             case 200:
