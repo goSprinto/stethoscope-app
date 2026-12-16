@@ -19,6 +19,10 @@ const UNSUPPORTED = "UNSUPPORTED";
 
 const MINIMUM_AUTOSCAN_INTERVAL_SECONDS = 60 * 5;
 
+// waits before scanning again when Sprinto couldn't be reached, each counted
+// from the previous try; after the last, the next automatic scan takes over
+const RETRY_DELAYS_MS = Object.freeze([1, 5, 15].map((minutes) => minutes * 60 * 1000));
+
 const PORT = 37370;
 const HOST = `http://127.0.0.1:${PORT}`;
 
@@ -42,6 +46,8 @@ const SETTINGS = Object.freeze({
   SPRINTO_APP_BASE_URL: "sprintoAPPBaseUrl",
   // Sprinto refused the saved token: { code, since, notifiedAt }
   SIGN_IN_NEEDED: "signInNeeded",
+  // result of the last report Sprinto accepted
+  SCAN_RESULT: "scanResult",
 });
 
 // error.code of a 401 from Sprinto's Dr. Sprinto API: why it refused the token
@@ -99,6 +105,7 @@ export {
   NEVER,
   IF_SUPPORTED,
   MINIMUM_AUTOSCAN_INTERVAL_SECONDS,
+  RETRY_DELAYS_MS,
   ON,
   OFF,
   UNKNOWN,
