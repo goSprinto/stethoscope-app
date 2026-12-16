@@ -5,6 +5,7 @@ import {
   APP_ORIGIN,
   fullMatch,
   isConfiguredOrigin,
+  isSprintoAppOrigin,
   isWebAppOrigin,
   sprintoApiBaseUrl,
   storedBaseUrlAction,
@@ -31,14 +32,19 @@ describe("fullMatch", () => {
 });
 
 describe("isConfiguredOrigin (config.yaml)", () => {
+  it("allows the app's own origin", () => {
+    expect(isConfiguredOrigin(APP_ORIGIN, config)).toBe(true);
+  });
+
+  // V8-2600: no wildcard over sprinto.com / sprinto.in subdomains
   it.each([
     "https://sprinto.com",
     "https://app.sprinto.com",
-    "https://eu.sprinto.com",
+    "https://blog.sprinto.com",
     "https://app.sprinto.in",
-    APP_ORIGIN,
-  ])("allows %s", (origin) => {
-    expect(isConfiguredOrigin(origin, config)).toBe(true);
+    "https://dangling.sprinto.com",
+  ])("does not allow %s through config.yaml alone", (origin) => {
+    expect(isConfiguredOrigin(origin, config)).toBe(false);
   });
 
   it.each([
@@ -54,6 +60,36 @@ describe("isConfiguredOrigin (config.yaml)", () => {
     undefined,
   ])("rejects %s", (origin) => {
     expect(isConfiguredOrigin(origin, config)).toBe(false);
+  });
+});
+
+describe("isSprintoAppOrigin (production CORS)", () => {
+  it.each([
+    APP_ORIGIN,
+    "https://app.sprinto.com",
+    "https://eu.sprinto.com",
+    "https://in.sprinto.com",
+    "https://au.sprinto.com",
+    "https://gcc.sprinto.com",
+    "https://demo.sprinto.com",
+  ])("allows %s", (origin) => {
+    expect(isSprintoAppOrigin(origin)).toBe(true);
+  });
+
+  it.each([
+    "https://blog.sprinto.com",
+    "https://app.sprinto.in",
+    "https://sprinto.com",
+    "https://app.sprinto.com.attacker.tld",
+    "http://app.sprinto.com",
+    "https://app.sprinto.com:8443",
+    "http://localhost:3000",
+    "http://127.0.0.1:5000",
+    "null",
+    "",
+    undefined,
+  ])("rejects %s", (origin) => {
+    expect(isSprintoAppOrigin(origin)).toBe(false);
   });
 });
 

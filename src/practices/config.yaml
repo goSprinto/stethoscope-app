@@ -1,12 +1,13 @@
 allowHosts:
   - "drsprinto://main"
-hostLabels:
+hostLabels: []
   # - pattern: "^http://127.0.0.1:5000"
   #   name: Local Server
   # - pattern: "^http://localhost:5000"
   #   name: Local Server
-  - pattern: "^https://([a-z0-9-]+\\.)*sprinto\\.(com|in)$"
-    name: Sprinto
+  # No wildcard for sprinto.com / sprinto.in: any subdomain, including one
+  # that is dangling or run by a third party, would be able to read the
+  # device. The regional app hosts are listed once, in src/lib/originCheck.js
 policyServer:
 testHosts:
   # - url: "http://foo.bar.com"

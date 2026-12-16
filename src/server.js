@@ -25,8 +25,10 @@ import {
   fullMatch,
   sprintoApiBaseUrl,
   isConfiguredOrigin,
+  isSprintoAppOrigin,
   isWebAppOrigin,
 } from "./lib/originCheck";
+import { isIntrospectionQuery } from "./lib/introspection";
 
 const Schema = readFileSync(path.join(__dirname, "../schema.graphql"), "utf8");
 const IS_DEV = process.env.STETHOSCOPE_ENV === "development";
@@ -118,7 +120,9 @@ export default async function startServer(
     introspection: false,
   });
 
-  const { allowHosts = [], hostLabels = [] } = defaultConfig;
+  // a key left empty in config.yaml loads as null, which the defaults skip
+  const allowHosts = defaultConfig.allowHosts || [];
+  const hostLabels = defaultConfig.hostLabels || [];
 
   // takes a scan slot for a remote caller and returns its release function, or
   // answers 429 and returns null. The app's own scans follow its schedule and
@@ -142,7 +146,10 @@ export default async function startServer(
       if (IS_DEV) {
         return callback(null, true);
       }
-      if (isConfiguredOrigin(origin, { allowHosts, hostLabels })) {
+      if (
+        isSprintoAppOrigin(origin) ||
+        isConfiguredOrigin(origin, { allowHosts, hostLabels })
+      ) {
         return callback(null, true);
       }
 
@@ -356,7 +363,8 @@ export default async function startServer(
       return res.status(400).json({ errors: [{ message: parsed.error }] });
     }
 
-    if (parsed.query.includes("__schema") || parsed.query.includes("__type")) {
+    // whole-word match: a plain "__type" substring also refused __typename
+    if (isIntrospectionQuery(parsed.query)) {
       const error = new Error("Introspection queries are not allowed.");
       log.error(`Introspection query incoming`);
       return res.status(400).json({ error: error.message });
@@ -385,6 +393,9 @@ export default async function startServer(
       const label = hostLabels.find(match);
       if (label) {
         remoteLabel = label.name;
+      } else if (isSprintoAppOrigin(origin)) {
+        // the regional app hosts used to match a config.yaml label, "Sprinto"
+        remoteLabel = "Sprinto";
       }
     }
     const { sessionId = false } = req[key];
