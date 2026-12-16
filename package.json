@@ -170,6 +170,10 @@
       "icon": "build/drsprinto-icons/icon.png",
       "signAndEditExecutable": true,
       "signDlls": true,
+      "sign": "./scripts/windowsSign.js",
+      "signingHashAlgorithms": [
+        "sha256"
+      ],
       "requestedExecutionLevel": "asInvoker",
       "rfc3161TimeStampServer": "http://timestamp.digicert.com",
       "extraResources": [
