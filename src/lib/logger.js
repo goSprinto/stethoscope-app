@@ -1,5 +1,6 @@
 import { app } from "electron";
 import winston from "winston";
+import fs from "fs";
 import path from "path";
 import moment from "moment";
 import redact from "./redact";
@@ -15,12 +16,29 @@ try {
 
 // DEV log file names are prefixed with dev-
 const envPrefix = IS_DEV ? "dev-" : "";
-const maxFiles = IS_DEV ? "1d" : "3d";
+const daysKept = IS_DEV ? 1 : 3;
 const logLevels = ["error", "warn", "info", "verbose", "debug", "silly"];
 const logColors = ["red", "yellow", "cyan", "magenta"];
 // logs that will continue to output in prod
 // change if you want more than 'error' and 'warn'
 const productionLogs = logLevels.slice(0, 2);
+
+// The log library forgets the files it wrote when its options change, as they
+// did after 4.0.8, so logs left by an earlier version are removed here
+function removeOldLogs() {
+  const prefix = `${envPrefix}application-`;
+  const oldest = moment().subtract(daysKept, "days");
+  fs.readdir(userDataPath, (_, names = []) =>
+    names.forEach((name) => {
+      if (!name.startsWith(prefix)) return;
+      const date = name.slice(prefix.length, prefix.length + 10);
+      if (!moment(date, "YYYY-MM-DD", true).isBefore(oldest, "day")) return;
+      fs.unlink(path.join(userDataPath, name), (e) => {
+        if (e) log.warn(`old log not removed: ${e.code}`);
+      });
+    })
+  );
+}
 
 if (!global.log) {
   const filename = `${envPrefix}application-%DATE%.log`;
@@ -51,11 +69,13 @@ if (!global.log) {
       datePattern: "YYYY-MM-DD",
       dirname: path.resolve(userDataPath),
       zippedArchive: true,
-      maxFiles,
+      maxFiles: `${daysKept}d`,
       format,
     });
     // the transport doesn't pass on errors from opening or writing the file
     file.logStream.on("error", (e) => file.emit("error", e));
+    // at startup, and each day while the app stays open
+    file.on("new", removeOldLogs);
     log.add(file);
   } catch (e) {
     log.emit("error", e);

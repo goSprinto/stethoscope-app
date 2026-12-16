@@ -80,6 +80,23 @@ describe("logger", () => {
     ]);
   });
 
+  it("removes logs over 3 days old that an earlier version left", async () => {
+    const day = (ago) => new Date(Date.now() - ago * DAY).toLocaleDateString("sv");
+    const old = [`application-${day(5)}.log`, `application-${day(5)}.log.1`, `application-${day(9)}.log.gz`];
+    const kept = [`application-${day(1)}.log.gz`, "application-notes.log", "settings.json"];
+    [...old, ...kept].forEach((name) => fs.writeFileSync(path.join(root, name), ""));
+    const stuck = `application-${day(20)}.log`; // can't be removed like a file
+    fs.mkdirSync(path.join(root, stuck));
+
+    const log = launch();
+    log.error("still logging");
+    await quit(log);
+
+    const left = fs.readdirSync(root).filter((name) => !name.startsWith("."));
+    expect(left.sort()).toEqual([...kept, stuck, path.basename(log.getLogFile())].sort());
+    expect(fs.readFileSync(log.getLogFile(), "utf8")).toContain("still logging");
+  });
+
   // Windows reports a bad log file only on the first write, so log twice
   async function expectConsoleLogs(log) {
     log.error("first");

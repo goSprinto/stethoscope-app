@@ -7,11 +7,10 @@
 # each read ends with `remove buffer` to hand the next tryExec nothing.
 
 pathResolve /mac-screenlock-check/screenlock-check
-save path
-template '{path}'
+shellQuote
 tryExec
 save screen.helper
-remove path
+remove buffer
 
 # prints to STDERR only. macOS has no `timeout`: perl's alarm survives both
 # execs and kills sysadminctl after 5 s, and stdin is closed, so a hang or a
