@@ -24,6 +24,11 @@ const path = require('path');
 
 const TIMESTAMP_URL = 'http://timestamp.comodoca.com/?td=sha256';
 
+// An installed build only accepts an update signed with the CN in
+// build.win.signtoolOptions.publisherName (package.json), compared exactly.
+// Before moving to a certificate with a different CN, ship a release with both
+// names listed, or every installed copy will refuse the update.
+//
 // SHA1KEY: thumbprint of the certificate on the token. To list it:
 //   powershell "Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Format-List Subject,Thumbprint"
 // Spaces are ignored
