@@ -1,5 +1,6 @@
 import kmd from "../../lib/kmd";
 import { macScreenLock } from "../../lib/screenLock/mac";
+import { macLockReading } from "../../lib/screenLock/reading";
 import macFriendlyName from "../../sources/macmodels";
 import applicationRunningFilter from "../../lib/applicationRunningFilter";
 
@@ -53,6 +54,14 @@ const MacDevice = {
       console.error("macDevice:screenLockDelay", e);
       return -1;
     }
+  },
+
+  // the lock time with what decided it, for the report's readings
+  async screenLockReading(root, args, context) {
+    const settings = await kmd("screen-lock", context);
+    const screen = settings && settings.screen;
+    const result = macScreenLock(screen);
+    return { value: result.lockSeconds, ...macLockReading(screen, result) };
   },
 
   async antivirus(root, args, context) {

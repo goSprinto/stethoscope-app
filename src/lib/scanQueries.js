@@ -28,6 +28,12 @@ export const VALIDATE_QUERY = `query ValidateDevice($policy: DevicePolicy!) {
         hardwareSerial
         stethoscopeVersion
         screenLockDelay
+        readings (policy: $policy) {
+          screenLock { ...reading }
+          diskEncryption { ...reading }
+          antivirus { ...reading }
+          osVersion { ...reading }
+        }
         security (policy: $policy) {
           diskEncryption
           screenLock
@@ -39,4 +45,13 @@ export const VALIDATE_QUERY = `query ValidateDevice($policy: DevicePolicy!) {
            }
         }
       }
+    }
+
+    fragment reading on Reading {
+      ok
+      value
+      unit
+      source
+      managed
+      error
     }`;

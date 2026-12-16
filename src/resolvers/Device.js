@@ -4,8 +4,9 @@ import Security from './Security'
 import os from 'os'
 import kmd from '../lib/kmd'
 import { markUnreadable, readErrorsOf, reasonFrom } from '../lib/readings'
-import { ON, OFF, UNKNOWN, UNSUPPORTED, NUDGE, PASS, FAIL, READ_FAILURE_REASON } from '../constants'
+import { ON, OFF, UNKNOWN, UNSUPPORTED, NUDGE, PASS, FAIL, READ_FAILURE_REASON, PLACEHOLDER_SERIAL } from '../constants'
 import { PlatformDevice } from './platform/'
+import readings from './Readings'
 
 const securityToDeviceStatus = status => {
   if (typeof status === 'boolean') {
@@ -139,8 +140,13 @@ const Device = {
   },
 
   async hardwareSerial (root, args, context) {
-    const result = await kmd('hardware', context)
-    return systemOf(result).serialNumber
+    const system = systemOf(await kmd('hardware', context))
+    const { platform = process.platform } = context
+    if (platform !== 'win32') return system.serialNumber
+    // serialNumber is the Windows product ID, which PCs can share. It stays
+    // part of deviceId: changing that would make every PC a new device.
+    const serial = String(system.hardwareSerial || '').trim()
+    return serial && !PLACEHOLDER_SERIAL.test(serial) ? serial : null
   },
 
   // await kmd('chrome-extensions', context)
@@ -204,6 +210,10 @@ const Device = {
       markUnreadable(context, 'screenLock', READ_FAILURE_REASON.NOT_CHECKED)
       return -1
     }
+  },
+
+  readings (root, args, context) {
+    return readings(root, args, context)
   },
 
   security (root, args, context) {
