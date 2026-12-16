@@ -20,6 +20,13 @@ export function connectionFailure(err) {
   return failure;
 }
 
+// Sprinto turned the report itself down, so sending it again can't work. 401 is
+// about the token, and 408 and 429 ask for another try later
+export function isReportRefused(err) {
+  const status = err && err.response && err.response.status;
+  return status >= 400 && status < 500 && ![401, 408, 429].includes(status);
+}
+
 // Checks a token from /connect before the agent stores it (V8-2208): it
 // fetches the policy with it, the same call the agent makes right after
 // connecting. Resolves (never rejects) to { ok: true }, or connectionFailure

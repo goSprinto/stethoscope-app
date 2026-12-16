@@ -80,7 +80,9 @@ beforeEach(() => {
     [SETTINGS.SPRINTO_APP_BASE_URL]: "https://app.sprinto.com",
   });
   ipcRenderer.invoke.mockImplementation(async (channel) =>
-    channel === "api:getPolicy" ? policyFromSprinto : undefined
+    channel === "api:getPolicy"
+      ? policyFromSprinto && { policy: policyFromSprinto }
+      : undefined
   );
   jest.spyOn(Stethoscope, "validate").mockResolvedValue({
     device: {},
@@ -123,6 +125,21 @@ describe("App started without a policy", () => {
     await autoscan();
 
     expect(scansScheduled()).toBe(scheduledAtStart + 2);
+  });
+});
+
+describe("App with a scan still running when the next one is due", () => {
+  it("skips that scan but still schedules the one after it", async () => {
+    policyFromSprinto = POLICY;
+    await startApp();
+    Stethoscope.validate.mockReturnValueOnce(new Promise(() => {}));
+    await autoscan();
+    const scheduled = scansScheduled();
+
+    await autoscan();
+
+    expect(Stethoscope.validate).toHaveBeenCalledTimes(2);
+    expect(scansScheduled()).toBe(scheduled + 1);
   });
 });
 

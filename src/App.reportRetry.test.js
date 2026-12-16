@@ -48,9 +48,13 @@ const ENCRYPTED = { status: "PASS", diskEncryption: "PASS" };
 const NOT_ENCRYPTED = { status: "FAIL", diskEncryption: "FAIL" };
 
 let root;
+let container;
 // what Sprinto answers, and what the scan finds
 let policyFromSprinto;
 let reportAccepted;
+let reportRefused;
+let receivedAt;
+let lastRecordedAt;
 let scanFinds;
 
 const settle = () =>
@@ -90,6 +94,10 @@ beforeEach(() => {
   jest.useFakeTimers();
   policyFromSprinto = POLICY;
   reportAccepted = true;
+  reportRefused = false;
+  // an older server sends neither
+  receivedAt = undefined;
+  lastRecordedAt = undefined;
   scanFinds = ENCRYPTED;
   Object.keys(mockSettings).forEach((key) => delete mockSettings[key]);
   // reported an hour ago, so only a changed result makes the app report
@@ -108,12 +116,14 @@ beforeEach(() => {
     }[channel])
   );
   ipcRenderer.invoke.mockImplementation(async (channel) => {
-    if (channel === "api:getPolicy") return policyFromSprinto;
-    if (channel === "api:reportDevice") return reportAccepted;
+    if (channel === "api:getPolicy")
+      return policyFromSprinto && { policy: policyFromSprinto, lastRecordedAt };
+    if (channel === "api:reportDevice")
+      return { accepted: reportAccepted, refused: reportRefused, receivedAt };
     return undefined;
   });
   jest.spyOn(Stethoscope, "validate").mockImplementation(async () => {
-    const device = { deviceId: "device-1" };
+    const device = { deviceId: "device-1", stethoscopeVersion: "4.0.9" };
     mockSocketHandlers["scan:complete"]({
       result: { data: { policy: { validate: scanFinds }, device } },
     });
@@ -122,7 +132,8 @@ beforeEach(() => {
   jest.spyOn(Stethoscope, "getDeviceInfo").mockResolvedValue({ device: {} });
   jest.spyOn(console, "error").mockImplementation(() => {});
   document.head.innerHTML = "<title>Dr. Sprinto</title>";
-  root = createRoot(document.createElement("div"));
+  container = document.createElement("div");
+  root = createRoot(container);
 });
 
 afterEach(() => {
@@ -190,6 +201,18 @@ describe("a report Sprinto didn't accept", () => {
     expect(calls("api:getPolicy")).toHaveLength(2);
   });
 
+  it("is not retried if Sprinto refused the report itself, only sent by the next automatic scan", async () => {
+    reportAccepted = false;
+    reportRefused = true;
+    await startApp();
+
+    await wait(60 * MINUTE);
+    expect(reports()).toHaveLength(1);
+
+    await autoscan();
+    expect(reports()).toHaveLength(2);
+  });
+
   it("is not retried while the device has to sign in again", async () => {
     reportAccepted = false;
     await startApp();
@@ -221,11 +244,77 @@ describe("a policy that couldn't be fetched", () => {
     await autoscan();
     const fetched = calls("api:getPolicy").length;
 
+    // two timers would fetch again at 1 and 5 minutes, one does at 1 and 6
+    await wait(1 * MINUTE);
+    expect(calls("api:getPolicy")).toHaveLength(fetched + 1);
+    await wait(5 * MINUTE - 1);
+    expect(calls("api:getPolicy")).toHaveLength(fetched + 1);
+    await wait(1);
+    expect(calls("api:getPolicy")).toHaveLength(fetched + 2);
+  });
+
+  it("starts its retries over at an automatic scan", async () => {
+    policyFromSprinto = null;
+    await startApp();
+    await wait(1 * MINUTE);
+    // the second retry is due in 5 minutes; this scan replaces it
+    await autoscan();
+    const fetched = calls("api:getPolicy").length;
+
+    await wait(1 * MINUTE);
+    expect(calls("api:getPolicy")).toHaveLength(fetched + 1);
+    await wait(5 * MINUTE - 1);
+    expect(calls("api:getPolicy")).toHaveLength(fetched + 1);
+  });
+});
+
+describe("a report Sprinto accepted", () => {
+  const RECEIVED = "2026-12-16T10:00:00.000Z";
+  const BEFORE = "2026-12-15T10:00:00.000Z";
+  const AFTER = "2026-12-16T10:00:02.000Z";
+
+  it.each([
+    ["last saved one before it", BEFORE],
+    ["never saved one", null],
+  ])("is sent once more if, 5 minutes later, Sprinto %s", async (_, recorded) => {
+    receivedAt = RECEIVED;
+    lastRecordedAt = recorded;
+    await startApp();
+
+    await wait(5 * MINUTE - 1);
+    expect(reports()).toHaveLength(1);
+    await wait(1);
+    expect(reports()).toEqual([ENCRYPTED, ENCRYPTED]);
+
+    // still not saved: no more until the next automatic scan
     await wait(60 * MINUTE);
-    await wait(60 * MINUTE);
-    await wait(60 * MINUTE);
+    expect(reports()).toHaveLength(2);
+  });
+
+  it("updates when Sprinto last recorded the device once it is saved", async () => {
+    receivedAt = RECEIVED;
+    lastRecordedAt = BEFORE;
+    await startApp();
+    expect(container.textContent).toContain("Sprinto last recorded this device on 15 Dec 2026");
+
+    lastRecordedAt = AFTER;
+    await wait(5 * MINUTE);
+
+    expect(container.textContent).toContain("Sprinto last recorded this device on 16 Dec 2026");
+    expect(reports()).toHaveLength(1);
+  });
+
+  it.each([
+    ["was saved", RECEIVED, AFTER],
+    ["can't be looked up", RECEIVED, undefined],
+    ["went to an older server", undefined, undefined],
+  ])("is not sent again if it %s", async (_, received, recorded) => {
+    receivedAt = received;
+    lastRecordedAt = recorded;
+    await startApp();
+
     await wait(60 * MINUTE);
 
-    expect(calls("api:getPolicy")).toHaveLength(fetched + 3);
+    expect(reports()).toHaveLength(1);
   });
 });

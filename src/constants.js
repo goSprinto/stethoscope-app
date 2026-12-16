@@ -26,6 +26,10 @@ const MAX_RETRIES = 3;
 const FIRST_RETRY_DELAY_MS = 60 * 1000;
 const RETRY_BACKOFF_FACTOR = 5;
 
+// Sprinto accepts a report first and saves it in the background, normally
+// within seconds; after this long the app checks that it was saved
+const SAVED_CHECK_DELAY_MS = 5 * 60 * 1000;
+
 const PORT = 37370;
 const HOST = `http://127.0.0.1:${PORT}`;
 
@@ -152,6 +156,7 @@ export {
   MAX_RETRIES,
   FIRST_RETRY_DELAY_MS,
   RETRY_BACKOFF_FACTOR,
+  SAVED_CHECK_DELAY_MS,
   ON,
   OFF,
   UNKNOWN,
