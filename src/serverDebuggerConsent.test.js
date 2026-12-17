@@ -15,9 +15,10 @@ const { request } = createLocalApiClient(38998)
 describe('the /debugger route of the agent', () => {
   let server
   let appActions
+  let log
 
   beforeAll(async () => {
-    ({ server, appActions } = await startLocalApi())
+    ({ server, appActions, log } = await startLocalApi())
   })
 
   afterAll(() => stopLocalApi(server))
@@ -77,6 +78,17 @@ describe('the /debugger route of the agent', () => {
       const response = await debuggerRequest(undefined, FIXED_HOST)
 
       expect(response.body).not.toContain('DEVICE DATA')
+    })
+
+    test('still sends the device data when there is no log file', async () => {
+      const getLogFile = jest.spyOn(log, 'getLogFile').mockReturnValue('/no/such/application.log')
+
+      const response = await debuggerRequest(APP, FIXED_HOST)
+      getLogFile.mockRestore()
+
+      expect(response.status).toBe(200)
+      expect(response.body).toContain('No log file')
+      expect(response.body).toContain('DEVICE DATA')
     })
 
     test("the app's own renderer gets the log without a prompt, with the token redacted", async () => {

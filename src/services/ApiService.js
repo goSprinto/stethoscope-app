@@ -121,6 +121,7 @@ export default class ApiService {
         }
       });
 
+      // receivedAt and linuxSupport are absent from older servers
       return reply || {};
     } catch (err) {
       log.error("services-->api:reportDevice", {
@@ -143,7 +144,9 @@ export default class ApiService {
         }
       });
       
-      return response.policy;
+      // lastRecordedAt: when Sprinto last saved a report from this device. null if
+      // never; absent from older servers and when Sprinto couldn't look it up
+      return { policy: response.policy, lastRecordedAt: response.lastRecordedAt };
     } catch (err) {
       log.error("services-->api:getPolicy", {
         err: describeError(err),

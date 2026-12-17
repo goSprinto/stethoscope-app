@@ -106,6 +106,8 @@ export function screenSaverSeconds(user, policy) {
   return timeout > 0 ? timeout : NOT_LOCKED;
 }
 
+const NO_POWER_LOCK = { seconds: NOT_LOCKED, managed: false };
+
 // sleep (and display-off with Modern Standby) locks only when "require
 // sign-in on wake" is on for that power source. A laptop is judged by its
 // weakest source, as on macOS: "never" on battery or AC means never,
@@ -115,22 +117,32 @@ export function screenSaverSeconds(user, policy) {
 // passes on what couldn't be read. With Modern Standby, Windows asks for
 // sign-in only after the "If you've been away" delay (DelayLockInterval,
 // seconds); null when the user's Desktop key couldn't be read.
-export function powerLockSeconds({ powercfg, policy, hasBattery, canSleep, modernStandby, signInDelay }) {
-  if (!canSleep) return NOT_LOCKED;
-  if (modernStandby && !(typeof signInDelay === "number" && signInDelay >= 0)) return NOT_LOCKED;
+//
+// `managed`: Group Policy sets the timer that decides. With equal timers, the
+// shorter of sleep and display-off holds if policy sets either, but AC and
+// battery both have to be set: raising the other one lengthens the lock.
+export function powerLock({ powercfg, policy, hasBattery, canSleep, modernStandby, signInDelay }) {
+  if (!canSleep) return NO_POWER_LOCK;
+  if (modernStandby && !(typeof signInDelay === "number" && signInDelay >= 0)) return NO_POWER_LOCK;
   const sources = hasBattery ? ["ac", "dc"] : ["ac"];
   const value = (name, source) =>
     firstDefined(policy[name][source], powercfg[name][source]);
 
   const timers = sources.map((source) => {
-    if (value("consoleLock", source) !== 1) return NOT_LOCKED;
-    const timer = shortestTimer([
-      value("standbyIdle", source),
-      modernStandby ? value("videoIdle", source) : null,
-    ]);
-    return modernStandby && timer > 0 ? timer + signInDelay : timer;
+    if (value("consoleLock", source) !== 1) return NO_POWER_LOCK;
+    const names = modernStandby ? ["standbyIdle", "videoIdle"] : ["standbyIdle"];
+    const timer = shortestTimer(names.map((name) => value(name, source)));
+    return {
+      seconds: modernStandby && timer > 0 ? timer + signInDelay : timer,
+      managed: names.some((name) => policy[name][source] === timer),
+    };
   });
-  return timers.every((timer) => timer > 0) ? Math.max(...timers) : NOT_LOCKED;
+  if (!timers.every(({ seconds }) => seconds > 0)) return NO_POWER_LOCK;
+  const seconds = Math.max(...timers.map((timer) => timer.seconds));
+  return {
+    seconds,
+    managed: timers.filter((timer) => timer.seconds === seconds).every((timer) => timer.managed),
+  };
 }
 
 // The "If you've been away" delay from `reg query "HKCU\Control Panel\Desktop"`.
@@ -151,7 +163,7 @@ export function windowsScreenLock(screensaver, collected) {
   const lock = asObject(asObject(collected).lock);
   const inactivity = toNumber(regValues(lock.inactivity).inactivitytimeoutsecs);
   const screenSaver = screenSaverSeconds(asObject(screensaver), regValues(lock.desktopPolicy));
-  const power = powerLockSeconds({
+  const power = powerLock({
     powercfg: {
       videoIdle: parsePowercfgQuery(lock.videoIdle),
       standbyIdle: parsePowercfgQuery(lock.standbyIdle),
@@ -164,9 +176,10 @@ export function windowsScreenLock(screensaver, collected) {
   });
 
   return {
-    lockSeconds: shortestTimer([inactivity, screenSaver, power]),
+    lockSeconds: shortestTimer([inactivity, screenSaver, power.seconds]),
     inactivitySeconds: inactivity === null ? NOT_LOCKED : inactivity,
     screenSaverSeconds: screenSaver,
-    powerSeconds: power,
+    powerSeconds: power.seconds,
+    powerManaged: power.managed,
   };
 }

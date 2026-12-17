@@ -9,7 +9,14 @@ import openSocket from "socket.io-client";
 import { sprintoApiBaseUrl, storedBaseUrlAction } from "./lib/originCheck";
 import moment from "moment";
 import classNames from "classnames";
-import { HOST, SETTINGS } from "./constants";
+import {
+  HOST,
+  MAX_RETRIES,
+  FIRST_RETRY_DELAY_MS,
+  RETRY_BACKOFF_FACTOR,
+  SAVED_CHECK_DELAY_MS,
+  SETTINGS,
+} from "./constants";
 import appConfig from "./config.json";
 import pkg from "../package.json";
 import ErrorMessage from "./ErrorMessage";
@@ -79,9 +86,18 @@ class App extends Component {
     // Sprinto refused the saved token (signInState)
     signInNeeded: null,
     linuxSupport: null,
+    // when Sprinto last saved a report from this device, if it says
+    lastRecordedAt: null,
   };
 
+  retryTimer = null;
+  retriesUsed = 0;
+  savedCheckTimer = null;
+  hasResentUnsavedReport = false;
+
   componentWillUnmount = () => {
+    clearTimeout(this.retryTimer);
+    clearTimeout(this.savedCheckTimer);
     this.setState({ scanIsRunning: false });
   };
 
@@ -169,8 +185,10 @@ class App extends Component {
     // trigger scan from main process
     ipcRenderer.on("autoscan:start", (args = {}) => {
       // const { notificationOnViolation = false } = args
+      // schedules the next automatic scan, so send it even if this one is skipped
+      ipcRenderer.send("scan:init");
       if (!this.state.scanIsRunning) {
-        ipcRenderer.send("scan:init");
+        this.resetRetries();
         // re-fetch the policy on every automatic scan: the server and window
         // are no longer restarted between scans, so this is the only place a
         // policy change made in Sprinto reaches an app that keeps running.
@@ -385,23 +403,86 @@ class App extends Component {
       this.state.isSprintoAppConnected &&
       Boolean(device) && device.deviceId !== null
     ) {
-      const status = await ipcRenderer.invoke(
+      const { accepted, refused, receivedAt } = await ipcRenderer.invoke(
         "api:reportDevice",
         policy.validate,
         device,
         baseUrl
       );
 
-      // store current result in local storage
-      await settings.set("scanResult", policy.validate);
-
-      // update deviceLogLastReportedOn if api call success
-      if (status === true) {
+      if (accepted) {
+        settings.set(SETTINGS.SCAN_RESULT, policy.validate);
         this.onDeviceLogRecorded();
         // the main process saved Sprinto's reply
         this.setState({ linuxSupport: getLinuxSupport(settings) });
+        if (receivedAt) this.checkSavedLater(receivedAt);
+      } else {
+        // a failed send may still have reached Sprinto, so the last accepted
+        // result is no longer known to be what it has: always report next time
+        settings.delete(SETTINGS.SCAN_RESULT);
+        if (!refused) this.retryLater();
       }
     }
+  };
+
+  /**
+   * Scans again after a failed policy fetch or report. A new scan rather than
+   * the same report, so what Sprinto gets is current
+   */
+  retryLater = () => {
+    if (this.retryTimer || this.retriesUsed >= MAX_RETRIES) return;
+    const delay =
+      FIRST_RETRY_DELAY_MS * Math.max(1, this.retriesUsed * RETRY_BACKOFF_FACTOR);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      const { isSprintoAppConnected, signInNeeded, scanIsRunning } = this.state;
+      if (isSprintoAppConnected && !signInNeeded && !scanIsRunning) {
+        this.loadPractices();
+      }
+    }, delay);
+    this.retriesUsed += 1;
+  };
+
+  resetRetries = () => {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retriesUsed = 0;
+    this.hasResentUnsavedReport = false;
+  };
+
+  fetchPolicy = async (baseUrl) => {
+    const answer = await ipcRenderer.invoke("api:getPolicy", baseUrl);
+    if (!answer) return {};
+    if (answer.lastRecordedAt !== undefined) {
+      this.setState({ lastRecordedAt: answer.lastRecordedAt });
+    }
+    return answer;
+  };
+
+  /**
+   * Accepted isn't saved: Sprinto can still fail to save the report afterwards.
+   * Checks that once, and scans and reports again if it wasn't saved
+   */
+  checkSavedLater = (receivedAt) => {
+    clearTimeout(this.savedCheckTimer);
+    this.savedCheckTimer = setTimeout(async () => {
+      const { isSprintoAppConnected, signInNeeded } = this.state;
+      if (!isSprintoAppConnected || signInNeeded) return;
+      const { lastRecordedAt } = await this.fetchPolicy(
+        settings.get(SETTINGS.SPRINTO_APP_BASE_URL)
+      );
+      // both times are Sprinto's, so this device's clock doesn't matter
+      const isUnsaved =
+        lastRecordedAt !== undefined &&
+        new Date(lastRecordedAt) < new Date(receivedAt);
+      if (!isUnsaved) return;
+      log.error(`Report received at ${receivedAt} was not saved by Sprinto`);
+      if (this.hasResentUnsavedReport) return;
+      this.hasResentUnsavedReport = true;
+      // makes the next scan report even if nothing changed
+      settings.delete(SETTINGS.SCAN_RESULT);
+      this.loadPractices();
+    }, SAVED_CHECK_DELAY_MS);
   };
 
   handleErrorYAML = (
@@ -413,7 +494,7 @@ class App extends Component {
 
   handleErrorGraphQL = (err = { message: "Error in GraphQL request" }) => {
     log.error(`App:GraphQL error ${JSON.stringify(err)}`);
-    this.setState({ error: err, loading: false });
+    this.setState({ error: err, scanIsRunning: false, loading: false });
   };
 
   /**
@@ -437,10 +518,12 @@ class App extends Component {
             this.setState({ isSprintoAppConnected: false });
           }
           if (isStillConnected) {
-            policy = await ipcRenderer.invoke("api:getPolicy", baseUrl);
+            ({ policy } = await this.fetchPolicy(baseUrl));
             if (policy) {
               policyLastSyncedOn = new Date();
               settings.set("policyLastSyncedOn", policyLastSyncedOn);
+            } else {
+              this.retryLater();
             }
           }
 
@@ -554,6 +637,7 @@ class App extends Component {
     this.setState({ 
       loading: true, 
       scanIsRunning: true,
+      error: null,
       scanStartTime: Date.now()
     }, () => {
       if (Object.keys(policy).length) {
@@ -594,14 +678,16 @@ class App extends Component {
         // now run without policy, get device info
         Stethoscope.getDeviceInfo()
           .then(({ device }) => {
+            // left set, every later automatic scan is skipped and none is scheduled
             this.setState({
               device,
+              scanIsRunning: false,
               loading: false,
             });
           })
           .catch((err) => {
             log.error("Error getting device info", JSON.stringify(err));
-            this.handleErrorGraphQL({ message: new Error(err.message) });
+            this.handleErrorGraphQL({ message: err.message });
           });
       }
     });
@@ -758,6 +844,7 @@ class App extends Component {
               scannedBy={scannedBy}
               onExpandPolicyViolation={this.handleHighlightRescanButton}
               deviceLogLastReportedOn={deviceLogLastReportedOn}
+              lastRecordedAt={this.state.lastRecordedAt}
               highlightRescan={highlightRescan}
               instructions={instructions}
               reportingAppURI={reportingAppURI}

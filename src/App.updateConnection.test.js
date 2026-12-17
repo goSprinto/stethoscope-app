@@ -67,8 +67,8 @@ async function startUpdatedApp(verifyResult) {
   });
   ipcRenderer.invoke.mockImplementation(async (channel) => {
     if (channel === "auth:verifyStoredToken") return verifyResult;
-    if (channel === "api:getPolicy") return {};
-    if (channel === "api:reportDevice") return true;
+    if (channel === "api:getPolicy") return { policy: {} };
+    if (channel === "api:reportDevice") return { accepted: true };
     return undefined;
   });
 

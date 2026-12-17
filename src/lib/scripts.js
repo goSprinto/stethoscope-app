@@ -19,7 +19,7 @@ setKmdEnv({
 // the name a reader shows for a command: its first word, without a path
 // (bitlocker-status.exe is run by its full install path)
 export function commandName(shellStr = "") {
-  const match = String(shellStr).trim().match(/^(?:'([^']*)'|"([^"]*)"|(\S+))/);
+  const match = String(shellStr).trim().match(/^(?:'((?:[^']|'\\'')*)'|"([^"]*)"|(\S+))/);
   const first = match ? match[1] || match[2] || match[3] || "" : "";
   return first.split(/[\\/]/).pop() || "command";
 }
@@ -53,6 +53,10 @@ kmdCommands.tryExec = (defaultShellStr) =>
       return "";
     }
   };
+
+// quotes its input as one word for tryExec. The install path holds the user's
+// profile folder name, and an apostrophe in it would end a plain '...'
+kmdCommands.shellQuote = () => (value) => `'${value.replace(/'/g, "'\\''")}'`;
 
 export async function precompile() {
   // list the folder rather than glob it: ( ) in the install path is glob

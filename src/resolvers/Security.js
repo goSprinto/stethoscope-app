@@ -12,10 +12,11 @@ import {
   INVALID_VERSION,
   VALID,
   SUGGESTED_INSTALL,
-  SUGGESTED_UPGRADE
+  SUGGESTED_UPGRADE,
+  READING_SOURCE
 } from '../constants'
 import kmd from '../lib/kmd'
-import { markUnreadable, noteFailedReads, noteMissingCommands, reasonFrom } from '../lib/readings'
+import { markUnreadable, missingCommandsReason, noteFailedReads, reasonFrom } from '../lib/readings'
 import { PlatformSecurity } from './platform/'
 import { linuxScreenLockReport } from './platform/LinuxDevice'
 import config from '../config'
@@ -26,21 +27,60 @@ const SOURCES = {
   diskEncryption: { darwin: ['file-vault'], linux: ['encryption'], win32: ['bitlocker'] },
   antivirus: { darwin: ['antivirus', 'process-list'], linux: ['process-list'], win32: ['antivirus'] }
 }
-const sourcesFor = (check) => SOURCES[check][process.platform] || []
+export const sourcesFor = (check) => SOURCES[check][process.platform] || []
 
 // the screen lock readers give -1 both for "never locks" and for "could not
 // read", so a failing lock is only marked unreadable for a cause they can't
 // read past: no supported desktop on Linux, or a lock command not installed
 const LOCK_SCRIPTS = { darwin: ['screen-lock'], win32: ['screensaver', 'screen-lock'] }
 async function noteUnreadableLock (context, check) {
+  const reason = await unreadableLockReason(context)
+  if (reason) markUnreadable(context, check, reason)
+}
+
+// why the screen lock couldn't be read, or null (see noteUnreadableLock)
+export async function unreadableLockReason (context) {
   if (process.platform !== 'linux') {
-    return noteMissingCommands(context, check, LOCK_SCRIPTS[process.platform] || [])
+    return missingCommandsReason(context, LOCK_SCRIPTS[process.platform] || [])
   }
   const { desktop, kind } = await linuxScreenLockReport(context)
   if (!kind) {
-    return markUnreadable(context, check, desktop ? `${desktop} is not a supported desktop` : 'no desktop session found')
+    return desktop ? `${desktop} is not a supported desktop` : 'no desktop session found'
   }
-  return noteMissingCommands(context, check, ['session-desktop', `screen-lock/${kind}`])
+  return missingCommandsReason(context, ['session-desktop', `screen-lock/${kind}`])
+}
+
+// the OS version the policy compares, the platform name its brackets use,
+// and where the version was read. platform is null when a Linux distro ID
+// could not be read.
+export async function readOsVersion (context) {
+  const result = await kmd('os', context)
+  const system = (result && result.system) || {}
+  let { platform, version } = system
+  let source = READING_SOURCE.SW_VERS
+  // aws workspaces are on a different version than Windows 10
+  if (platform === 'awsWorkspace') {
+    platform = 'awsWorkspace'
+  } else {
+    platform = process.platform
+  }
+  if (process.platform === 'win32') source = READING_SOURCE.WIN32_OPERATING_SYSTEM
+
+  // For linux, use the distro id to get the correct version
+  // to compare against
+  if (platform === 'linux') {
+    source = READING_SOURCE.OS_RELEASE
+    platform = system.distroId || null
+    if (platform === 'manjaro') {
+      version = system.lsb_version
+      source = READING_SOURCE.LSB_RELEASE
+    }
+    if (platform === 'debian') {
+      version = system.debian_version
+      source = READING_SOURCE.DEBIAN_VERSION
+    }
+  }
+  return { result, platform, version, source }
 }
 
 export default {
@@ -143,34 +183,14 @@ export default {
   },
 
   async osVersion (root, args, context) {
-    const result = await kmd('os', context)
-    const system = (result && result.system) || {}
-    let { platform, version } = system
-    // aws workspaces are on a different version than Windows 10
-    if (platform === 'awsWorkspace') {
-      platform = 'awsWorkspace'
-    } else {
-      platform = process.platform
-    }
+    const { result, platform, version } = await readOsVersion(context)
 
-    // For linux, use the distro id to get the correct version
-    // to compare against
-    if (platform === 'linux') {
-      // no distro ID means /etc/os-release could not be read; without this the
-      // 'unknown' platform below returns UNKNOWN, which the policy rolls up as
-      // a pass. Distros we read but don't score still return UNKNOWN.
-      if (!system.distroId) {
-        markUnreadable(context, 'osVersion', reasonFrom(result))
-        return false
-      }
-      platform = system.distroId;
-      if (platform === "manjaro") {
-        version = system.lsb_version;
-      }
-      if (platform === "debian") {
-        version = system.debian_version;
-      }
-      
+    // no distro ID means /etc/os-release could not be read; without this the
+    // 'unknown' platform below returns UNKNOWN, which the policy rolls up as
+    // a pass. Distros we read but don't score still return UNKNOWN.
+    if (!platform) {
+      markUnreadable(context, 'osVersion', reasonFrom(result))
+      return false
     }
 
     const platformBracket = args.osVersion.platforms.find(

@@ -28,7 +28,7 @@ export const startLocalApi = async () => {
   delete process.env.STETHOSCOPE_ENV
   const startServer = require('../server').default
   const server = await startServer({}, log, 'en-US', appActions)
-  return { server, appActions }
+  return { server, appActions, log }
 }
 
 export const stopLocalApi = (server) => {

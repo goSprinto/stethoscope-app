@@ -42,7 +42,7 @@ import AutoLauncher from "./AutoLauncher";
 import updateInit from "./updater";
 import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
-import verifyConnection from "./lib/verifyConnection";
+import verifyConnection, { isReportRefused } from "./lib/verifyConnection";
 import verifyStoredToken from "./lib/verifyStoredToken";
 import { getSignInNeeded } from "./lib/signInState";
 import createSignInNotice from "./lib/signInNotice";
@@ -838,18 +838,18 @@ ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
       log.error(
         "api:reportDevice - critical should not call this api when token is empty or not connected"
       );
-      return false;
+      return { accepted: false };
     }
     const data = { ...result, device };
     const apiBaseUrl = checkedBaseUrl(baseUrl, "api:reportDevice");
-    if (!apiBaseUrl) return false;
+    if (!apiBaseUrl) return { accepted: false };
     const reply = await signInNotice.watch(() =>
       ApiService.reportDevice(apiBaseUrl, token, data, isDev)
     );
     saveLinuxSupport(settings, reply);
-    return true;
+    return { accepted: true, receivedAt: reply.receivedAt };
   } catch (err) {
-    return false;
+    return { accepted: false, refused: isReportRefused(err) };
   }
 });
 

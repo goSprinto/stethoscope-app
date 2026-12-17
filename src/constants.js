@@ -19,6 +19,17 @@ const UNSUPPORTED = "UNSUPPORTED";
 
 const MINIMUM_AUTOSCAN_INTERVAL_SECONDS = 60 * 5;
 
+// scanning again when Sprinto couldn't be reached. The first retry waits
+// FIRST_RETRY_DELAY_MS, and retry n + 1 waits n * RETRY_BACKOFF_FACTOR times
+// that: 1, 5 and 10 minutes, each counted from the previous try
+const MAX_RETRIES = 3;
+const FIRST_RETRY_DELAY_MS = 60 * 1000;
+const RETRY_BACKOFF_FACTOR = 5;
+
+// Sprinto accepts a report first and saves it in the background, normally
+// within seconds; after this long the app checks that it was saved
+const SAVED_CHECK_DELAY_MS = 5 * 60 * 1000;
+
 const PORT = 37370;
 const HOST = `http://127.0.0.1:${PORT}`;
 
@@ -42,6 +53,8 @@ const SETTINGS = Object.freeze({
   SPRINTO_APP_BASE_URL: "sprintoAPPBaseUrl",
   // Sprinto refused the saved token: { code, since, notifiedAt }
   SIGN_IN_NEEDED: "signInNeeded",
+  // result of the last report Sprinto accepted
+  SCAN_RESULT: "scanResult",
   // Sprinto's answer to the last report from a Linux device whose org checks
   // Linux support: { osSupport, screenLockUnreadable }
   LINUX_SUPPORT: "linuxSupport",
@@ -88,6 +101,47 @@ const READ_FAILURE_REASON = Object.freeze({
   NO_VALUE: "no value in the output",
 });
 
+// why a reading in the report's readings block failed. Codes, not the
+// reasons above: the server counts them, and they never name a command.
+const READING_ERROR = Object.freeze({
+  COMMAND_NOT_FOUND: "command_not_found",
+  COMMAND_FAILED: "command_failed",
+  TIMED_OUT: "timed_out",
+  // the check threw
+  NOT_CHECKED: "not_checked",
+  // the commands ran but a value that decides the check wasn't in their output
+  NO_VALUE: "no_value",
+  UNSUPPORTED_DESKTOP: "unsupported_desktop",
+  NO_DESKTOP_SESSION: "no_desktop_session",
+});
+
+// where a reading's value came from (the readings block's `source`)
+const READING_SOURCE = Object.freeze({
+  // screen lock: the timer that locks first
+  SCREEN_SAVER: "screen_saver",
+  DISPLAY_SLEEP: "display_sleep",
+  INACTIVITY_LIMIT: "inactivity_limit",
+  SLEEP: "sleep",
+  // disk encryption
+  FILEVAULT: "filevault",
+  BITLOCKER: "bitlocker",
+  DM_CRYPT: "dm_crypt",
+  AWS_WORKSPACE: "aws_workspace",
+  // antivirus
+  PROCESS_LIST: "process_list",
+  SECURITY_CENTER: "security_center",
+  // OS version
+  SW_VERS: "sw_vers",
+  WIN32_OPERATING_SYSTEM: "win32_operatingsystem",
+  OS_RELEASE: "os_release",
+  LSB_RELEASE: "lsb_release",
+  DEBIAN_VERSION: "debian_version",
+});
+
+// what PC makers leave in the serial number when they don't set one
+const PLACEHOLDER_SERIAL =
+  /^(to be filled by o\.?e\.?m\.?|o\.?e\.?m\.?|default string|(system|chassis) ?serial ?number|not (specified|applicable|available)|none|n\/a|invalid|0+|0?123456789)$/i;
+
 // card subtitle for a check the scan could not read
 const UNREADABLE_SUBTITLE = "Couldn't be checked";
 
@@ -109,6 +163,10 @@ export {
   NEVER,
   IF_SUPPORTED,
   MINIMUM_AUTOSCAN_INTERVAL_SECONDS,
+  MAX_RETRIES,
+  FIRST_RETRY_DELAY_MS,
+  RETRY_BACKOFF_FACTOR,
+  SAVED_CHECK_DELAY_MS,
   ON,
   OFF,
   UNKNOWN,
@@ -129,5 +187,8 @@ export {
   LINUX_SUPPORT,
   CONNECTION_FAILURE_REASON,
   READ_FAILURE_REASON,
+  READING_ERROR,
+  READING_SOURCE,
+  PLACEHOLDER_SERIAL,
   UNREADABLE_SUBTITLE,
 };

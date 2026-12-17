@@ -4,7 +4,7 @@ import {
   parsePowerPolicy,
   parsePowercfgQuery,
   parseSleepStates,
-  powerLockSeconds,
+  powerLock,
   regValues,
   screenSaverSeconds,
   signInDelaySeconds,
@@ -86,15 +86,15 @@ describe("screenSaverSeconds", () => {
   });
 });
 
-describe("powerLockSeconds", () => {
+describe("powerLock", () => {
   const noPolicy = parsePowerPolicy("");
   const plan = (consoleLock = { ac: 1, dc: 1 }) => ({
     videoIdle: { ac: 600, dc: 300 },
     standbyIdle: { ac: 1800, dc: 900 },
     consoleLock,
   });
-  const lock = (options) =>
-    powerLockSeconds({
+  const power = (options) =>
+    powerLock({
       powercfg: plan(),
       policy: noPolicy,
       hasBattery: false,
@@ -103,6 +103,7 @@ describe("powerLockSeconds", () => {
       signInDelay: 0,
       ...options,
     });
+  const lock = (options) => power(options).seconds;
 
   it("uses AC on a desktop, the weakest source on a laptop, display-off only with Modern Standby", () => {
     expect(lock({})).toBe(1800);
@@ -129,6 +130,16 @@ describe("powerLockSeconds", () => {
     expect(lock({ powercfg: never, policy: parsePowerPolicy(fixture("reg-power-policy.txt")) })).toBe(1200);
     expect(lock({ policy: { ...noPolicy, consoleLock: { ac: 0, dc: 0 } } })).toBe(-1);
   });
+
+  it("is managed only when Group Policy sets the timer that decides", () => {
+    const laptop = { hasBattery: true, modernStandby: true };
+    const videoPolicy = (videoIdle) => ({ ...laptop, policy: { ...noPolicy, videoIdle } });
+    // display-off on AC (600 s) decides on this laptop
+    expect(power(videoPolicy({ ac: 600 }))).toEqual({ seconds: 600, managed: true });
+    expect(power(videoPolicy({ dc: 300 }))).toEqual({ seconds: 600, managed: false });
+    // a tie: the user can still raise the AC timer
+    expect(power(videoPolicy({ dc: 600 }))).toEqual({ seconds: 600, managed: false });
+  });
 });
 
 describe("windowsScreenLock", () => {
@@ -143,7 +154,7 @@ describe("windowsScreenLock", () => {
 
   it("passes an Intune/GPO inactivity limit on its own", () => {
     const result = windowsScreenLock(screenSaverOff, collected({ inactivity: fixture("reg-inactivity-900.txt") }));
-    expect(result).toEqual({ lockSeconds: 900, inactivitySeconds: 900, screenSaverSeconds: -1, powerSeconds: -1 });
+    expect(result).toEqual({ lockSeconds: 900, inactivitySeconds: 900, screenSaverSeconds: -1, powerSeconds: -1, powerManaged: false });
   });
 
   it("takes the shortest of inactivity, screen saver and power", () => {

@@ -1,6 +1,8 @@
 # Semver string e.g. "<=5.0.0"
 scalar Semver
 scalar NumericRange
+# a reading's value: a number, string or boolean
+scalar ReadingValue
 
 type Query {
   device: Device
@@ -334,6 +336,29 @@ enum RequirementOption {
 
 extend type Device {
   screenLockDelay: Int
+  # what each check read and where it came from, sent with the verdicts
+  readings(policy: DevicePolicy): Readings
+}
+
+type Readings {
+  screenLock: Reading
+  diskEncryption: Reading
+  antivirus: Reading
+  osVersion: Reading
+}
+
+type Reading {
+  # false when a value that decides the check couldn't be read
+  ok: Boolean!
+  # in `unit`; screen lock -1 means it never locks
+  value: ReadingValue
+  unit: String
+  # where the value came from, e.g. screen_saver, display_sleep, bitlocker
+  source: String
+  # true when an MDM profile or Group Policy sets it; null when unknown
+  managed: Boolean
+  # why the reading failed, e.g. command_not_found, no_value
+  error: String
 }
 
 extend type Security {

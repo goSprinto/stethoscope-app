@@ -1,4 +1,5 @@
 import React, { Component } from "react";
+import moment from "moment";
 import Action from "./Action";
 import ActionIcon, { VARIANTS } from "./ActionIcon";
 import semver from "./lib/patchedSemver";
@@ -140,6 +141,7 @@ const ShowAutoReportingStatus = ({
   onClickOpen,
   reportingErrorLogAppURI,
   reportingAppURI,
+  lastRecordedAt,
 }) => {
   return (
     <>
@@ -207,6 +209,12 @@ const ShowAutoReportingStatus = ({
             </div>
           </div>
         </>
+      )}
+      {lastRecordedAt && (
+        <div className="text-xs text-slate-600 mt-1">
+          Sprinto last recorded this device on{" "}
+          {moment(lastRecordedAt).format("D MMM YYYY, h:mm A")}
+        </div>
       )}
     </>
   );
@@ -459,6 +467,7 @@ class Device extends Component {
             onClickOpen={onClickOpen}
             reportingErrorLogAppURI={reportingErrorLogAppURI}
             reportingAppURI={reportingAppURI}
+            lastRecordedAt={this.props.lastRecordedAt}
           />
           <DeviceDetails
             friendlyName={device.friendlyName}
