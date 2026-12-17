@@ -3,13 +3,7 @@ import "./ErrorMessage.css";
 import ReportErrorLog from "./components/reportErrorLog";
 import Button from "./components/Button";
 
-// let clipboard;
-let ipcRenderer;
-
-try {
-  ipcRenderer = window.require("electron").ipcRenderer;
-  // clipboard = window.require("electron").clipboard;
-} catch (e) {}
+import { ipcRenderer } from "./lib/bridge";
 
 export default class ErrorMessage extends Component {
   render() {

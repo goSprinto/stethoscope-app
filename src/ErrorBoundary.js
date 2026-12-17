@@ -1,13 +1,6 @@
 import React from "react";
 
-let log = console;
-
-try {
-  const remote = window.require("@electron/remote");
-  log = remote.getGlobal("log");
-} catch (e) {
-  // browser context
-}
+import { log } from "./lib/bridge";
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
