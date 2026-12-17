@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import execa from "kmd-script/node_modules/execa";
-import { compile, run, setKmdEnv } from "kmd-script/src";
+import { compile, run } from "kmd-script/src";
 import { macScreenLock } from "./mac";
 
 // kmd-script runs every non-shelljs command through its own execa
@@ -36,8 +36,11 @@ const mockCommands = (byCommand) => {
 
 const collect = () => run(compile(fs.readFileSync(SCRIPT, "utf8")));
 
+// the app's own kmd commands; the install folder is read once, as they load
 beforeAll(() => {
-  setKmdEnv({ FILE_BASE_PATH: "/app" });
+  delete process.env.STETHOSCOPE_ENV;
+  process.resourcesPath = "/app";
+  require("../scripts");
 });
 
 beforeEach(() => {

@@ -15,12 +15,10 @@ save os
 remove output
 
 pathResolve /mac-screenlock-check/screenlock-check
-save path
-template '{path}'
+shellQuote
 tryExec
 save output
 save screenlock
-remove path
 remove output
 
 tryExec defaults -currentHost read com.apple.screensaver
