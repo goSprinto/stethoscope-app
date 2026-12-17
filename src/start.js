@@ -945,8 +945,16 @@ ipcMain.on("auth:logout", (event) => {
     return;
   }
   try {
+    // read the token and host before they are cleared, then ask Sprinto to
+    // revoke the token in the background: the user does not wait for it, and
+    // the local session is gone whether or not the call lands (V8-2581)
+    const token = AuthService.getAccessToken();
+    const revokeUrl = token
+      ? checkedBaseUrl(settings.get("sprintoAPPBaseUrl"), "auth:logout")
+      : null;
     endSession();
     event.returnValue = true;
+    if (token && revokeUrl) ApiService.disconnect(revokeUrl, token);
   } catch (err) {
     log.error("auth:logout failed", err.message);
     event.returnValue = false;

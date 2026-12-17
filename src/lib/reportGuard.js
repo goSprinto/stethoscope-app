@@ -4,8 +4,9 @@
 // service validates and rate-limits too; this keeps the agent from being the
 // source of either.
 
-// a real scan result is a few KB; this leaves room for long app lists
-export const MAX_REPORT_BYTES = 512 * 1024;
+// a real scan result is a few KB. The service refuses a /reportDevice body over
+// 64 KB, so the agent stays just under that instead of sending what is refused
+export const MAX_REPORT_BYTES = 60 * 1024;
 // the agent reports after a scan, and scans are minutes apart
 export const MIN_REPORT_INTERVAL_MS = 30 * 1000;
 
