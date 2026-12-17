@@ -209,3 +209,19 @@ describe("one routine ends a session (V8-2586)", () => {
     expect(start).toMatch(/removeLegacyCredentials\(\{[^}]*endSession/);
   });
 });
+
+describe("the app's own calls to the local API carry the launch secret (V8-2582)", () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, "../start.js"), "utf8");
+  const menu = fs.readFileSync(path.join(__dirname, "../Menu.js"), "utf8");
+
+  test("the main process wires the tested header function to the local API and the app page only", () => {
+    // what the function does is tested in appTokenHeaders.test.js
+    expect(mainSrc).toMatch(/onBeforeSendHeaders\(\s*\{ urls: localApiUrls\(PORT\) \}[\s\S]*?headersForLocalApi\(details/);
+    // and the secret goes only to the app's own page, not to any page in the window
+    expect(mainSrc).toContain("isAppPage: (sender) => isAppPageUrl(sender.getURL(), BASE_URL)");
+  });
+
+  test("the menu's Copy Debug Info and Disconnect send it too", () => {
+    expect(menu.match(/\[APP_TOKEN_HEADER\]: getAppToken\(\)/g)).toHaveLength(2);
+  });
+});

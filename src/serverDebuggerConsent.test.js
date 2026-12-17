@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-import { APP, ATTACKER, FIXED_HOST, TOKEN, WEB_APP, createLocalApiClient, resetAppActions, startLocalApi, stopLocalApi } from './testUtils/localApiServer'
+import { APP, appHeaders, ATTACKER, FIXED_HOST, TOKEN, WEB_APP, createLocalApiClient, resetAppActions, startLocalApi, stopLocalApi } from './testUtils/localApiServer'
 
 jest.mock('./constants', () => ({ PORT: 38998 }))
 jest.mock('kmd-script/src', () => ({ compile: jest.fn(), setKmdEnv: jest.fn(), run: jest.fn(async () => ({ device: { ok: true } })) }))
@@ -25,7 +25,7 @@ describe('the /debugger route of the agent', () => {
   beforeEach(() => resetAppActions(appActions))
 
   describe('/debugger (V8-2207)', () => {
-    const debuggerRequest = (origin, host) => request({ urlPath: '/debugger', headers: { ...(origin ? { Origin: origin } : {}), ...(host ? { Host: host } : {}) } })
+    const debuggerRequest = (origin, host) => request({ urlPath: '/debugger', headers: { ...(origin === APP ? appHeaders() : origin ? { Origin: origin } : {}), ...(host ? { Host: host } : {}) } })
 
     test.each([['the pinned Host', FIXED_HOST], ['the real Host', undefined]])('asks the user before an allowed web origin gets the log, with %s', async (_label, host) => {
       appActions.requestLogPermission.mockResolvedValue()

@@ -51,6 +51,8 @@ import { reportProblem, createReportLimiter } from "./lib/reportGuard";
 import { sprintoApiBaseUrl, hostAfterSessionEnd } from "./lib/originCheck";
 import { passwordStoreToApply, PASSWORD_STORES } from "./lib/passwordStore";
 import { canOpenExternal } from "./lib/openExternal";
+import { blockedDebugSwitch } from "./lib/debugSwitches";
+import { localApiUrls, headersForLocalApi } from "./lib/appTokenHeaders";
 import { readSetting, writeSetting } from "./lib/rendererSettings";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
 import {
@@ -146,6 +148,15 @@ const env = process.env.STETHOSCOPE_ENV || "production";
 const findIcon = iconFinder(env);
 const IS_DEV = env === "development";
 const IS_TEST = !!process.argv.find((arg) => arg.includes("testMode"));
+// a packaged app does not run with a debugging port open (V8-2582)
+const blockedSwitch = blockedDebugSwitch((name) => app.commandLine.hasSwitch(name), {
+  isPackaged: app.isPackaged,
+  allow: process.env.DRSPRINTO_ALLOW_DEBUG_PORT === "1",
+});
+if (blockedSwitch) {
+  console.error(`${app.name} does not start with --${blockedSwitch}`);
+  app.exit(1);
+}
 const disableAutomaticScanning = settings.get("disableAutomaticScanning");
 
 let mainWindow;
@@ -708,15 +719,12 @@ if (!gotTheLock) {
       // carry no useful Origin. Requests to that API, and only those, are
       // given the app's own origin so the server's check can tell the app from
       // a web page (V8-2577). Everything else keeps the Origin the page sent.
-      const localApi = [`http://127.0.0.1:${PORT}/*`, `ws://127.0.0.1:${PORT}/*`];
       session.defaultSession.webRequest.onBeforeSendHeaders(
-        { urls: localApi },
+        { urls: localApiUrls(PORT) },
         (details, callback) => {
-          const { requestHeaders } = details;
-          const base = "drsprinto://main";
-          Object.assign(requestHeaders, {
-            Origin: base,
-            Referrer: base,
+          const requestHeaders = headersForLocalApi(details, {
+            appOrigin: "drsprinto://main",
+            isAppPage: (sender) => isAppPageUrl(sender.getURL(), BASE_URL),
           });
           callback({ cancel: false, requestHeaders });
         }
