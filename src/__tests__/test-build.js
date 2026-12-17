@@ -1,5 +1,7 @@
 // A simple test to verify a visible window is opened with a title
-const { _electron: electron } = require('playwright-core')
+const { chromium } = require('playwright-core')
+const { spawn } = require('child_process')
+const os = require('os')
 const yaml = require('js-yaml')
 const fs = require('fs')
 const path = require('path')
@@ -38,7 +40,9 @@ if (!fs.existsSync(executablePath)) {
 const appName = fs.readFileSync(path.resolve(__dirname, '../../.env'), 'utf8')
   .match(/^REACT_APP_NAME=(.*)$/m)[1].trim()
 
-let app
+let child
+let browser
+const DEBUG_PORT = 9339
 
 // DevicePolicy.osVersion is a list of named brackets, the yaml is keyed by platform
 policy.osVersion = {
@@ -76,12 +80,26 @@ const VALIDATE_DEVICE = `query ValidateDevice($policy: DevicePolicy!) {
 }`
 
 // resolves to the graphql response, or false if the request was rejected or errored
-async function scan (origin) {
+async function scan (origin, window) {
   try {
+    if (window) {
+      // the app page itself: the main process adds the per-launch secret
+      return await window.evaluate(async ({ query, variables }) => {
+        const res = await fetch('http://127.0.0.1:37370/graphql', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query, variables })
+        })
+        if (!res.ok) return false
+        const response = await res.json()
+        return response.errors ? false : response
+      }, { query: VALIDATE_DEVICE, variables: { policy } })
+    }
     const res = await fetch('http://127.0.0.1:37370/graphql', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: origin },
-      body: JSON.stringify({ query: VALIDATE_DEVICE, variables: { policy } })
+      body: JSON.stringify({ query: VALIDATE_DEVICE, variables: { policy } }),
+      signal: AbortSignal.timeout(10000)
     })
     if (!res.ok) return false
     const response = await res.json()
@@ -114,18 +132,32 @@ function average (data) {
 
 console.log('\n========================== STETHOSCOPE SMOKE TEST ==========================')
 
+async function stop () {
+  try { if (browser) await browser.close() } catch (e) {}
+  if (child) child.kill()
+}
+
 async function main () {
   try {
-    app = await electron.launch({
-      executablePath,
-      args: [path.join(__dirname, '..'), 'testMode']
-    })
-    const window = await app.firstWindow()
+    // the build turns off Node's inspector (an Electron fuse), so Playwright's
+    // electron.launch can't attach; drive the page over the remote debugging port
+    const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'drsprinto-smoke-'))
+    // the packaged app refuses a debugging port unless this is set
+    child = spawn(executablePath, ['testMode', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${userData}`], { stdio: 'ignore', env: { ...process.env, DRSPRINTO_ALLOW_DEBUG_PORT: '1' } })
+    let window
+    for (let i = 0; i < 60 && !window; i++) {
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      try {
+        browser = browser || await chromium.connectOverCDP(`http://127.0.0.1:${DEBUG_PORT}`)
+        window = browser.contexts()[0] && browser.contexts()[0].pages()[0]
+      } catch (e) { browser = null }
+    }
+    assert.ok(window, 'the app did not open a window')
     await window.waitForLoadState('domcontentloaded')
 
     console.log('\n============================ STANDALONE TESTS ============================\n')
 
-    const isVisible = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())
+    const isVisible = await window.evaluate(() => document.visibilityState === 'visible')
     assert.strict.equal(isVisible, true)
     console.log('✓', 'app is visible')
 
@@ -133,8 +165,8 @@ async function main () {
     assert.strict.equal(title, `${appName} (v${pkg.version})`)
     console.log('✓', 'correct version in title')
 
-    const devToolsOpen = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.isDevToolsOpened())
-    assert.strict.equal(devToolsOpen, false)
+    const targets = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json`)).json()
+    assert.strict.equal(targets.some(t => /devtools/i.test(t.url)), false)
     console.log('✓', 'dev tools are closed')
 
     // a device connected to Sprinto shows the Scan button; one that isn't
@@ -156,11 +188,13 @@ async function main () {
 
     console.log('\n============================ REMOTE SCANNING ============================\n')
 
-    const response = await scan('drsprinto://main')
-    assert.ok(response, "scan from trusted 'drsprinto://main' failed")
+    // a program that only copies the app's Origin is not the app: it is held
+    // on a consent prompt, so it is not run here. The page is the trusted caller
+    const response = await scan(null, window)
+    assert.ok(response, "scan from the app's own page failed")
     {
       const timing = Math.round(response.extensions.timing.total / 1000 * 100) / 100
-      console.log('✓', `[Remote:Application]\tscan from trusted 'drsprinto://main' successful\t${`${timing} seconds`}`)
+      console.log('✓', `[Remote:Application]\tscan from the app page successful\t${`${timing} seconds`}`)
     }
 
     assert.strict.equal(await scan('https://malicious.ru'), false, "scan from untrusted 'https://malicious.ru' succeeded")
@@ -186,7 +220,7 @@ async function main () {
     console.log('\n============================ LOAD TESTS ============================\n')
 
     for (let i = 0; i < LOAD; i++) {
-      const response = await scan('drsprinto://main')
+      const response = await scan(null, window)
       assert.ok(response, `load test scan ${i + 1} failed`)
       const timing = Math.round(response.extensions.timing.total / 1000 * 100) / 100
       timings.push(timing)
@@ -209,11 +243,11 @@ async function main () {
 
     console.log('\n', '✓', 'ALL TESTS PASSED!')
 
-    await app.close()
+    await stop()
     process.exit(0)
   } catch (e) {
     console.error('X', 'Test failed', e.message)
-    if (app) await app.close()
+    await stop()
     process.exit(1)
   }
 }
