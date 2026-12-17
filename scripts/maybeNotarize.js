@@ -2,6 +2,7 @@ const { notarize } = require("@electron/notarize");
 const pkg = require("../package.json");
 const {
   APPLE_API_KEY,
+  APPLE_API_KEY_ID,
   APPLE_API_ISSUER,
   APPLE_ID,
   APPLE_ID_PASS,
@@ -38,12 +39,13 @@ exports.default = async function maybeNotarizing(context) {
   };
 
   if (APPLE_API_KEY) {
-    if (!APPLE_API_KEY || !APPLE_API_ISSUER) {
+    if (!APPLE_API_KEY || !APPLE_API_KEY_ID || !APPLE_API_ISSUER) {
       throw new Error(
-        "APPLE_API_KEY and APPLE_API_ISSUER env vars are required"
+        "APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER env vars are required"
       );
     }
     params.appleApiKey = APPLE_API_KEY;
+    params.appleApiKeyId = APPLE_API_KEY_ID;
     params.appleApiIssuer = APPLE_API_ISSUER;
   } else {
     params.appleId = APPLE_ID;
