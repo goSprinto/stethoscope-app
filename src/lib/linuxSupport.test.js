@@ -1,4 +1,4 @@
-import { saveLinuxSupport, getLinuxSupport } from './linuxSupport'
+import { saveLinuxSupport, getLinuxSupport, readingsLeftToExplain } from './linuxSupport'
 
 const fakeSettings = () => {
   const values = {}
@@ -23,4 +23,25 @@ it('ignores a status it does not know', () => {
   const settings = fakeSettings()
   saveLinuxSupport(settings, { linuxSupport: { osSupport: 'UNKNOWN' } })
   expect(getLinuxSupport(settings)).toBeNull()
+})
+
+describe('readings the "couldn\'t check" notice still lists', () => {
+  const unreadable = [
+    { check: 'screenLock', reason: 'i3 is not a supported desktop' },
+    { check: 'screenIdle', reason: 'i3 is not a supported desktop' },
+    { check: 'antivirus', reason: 'could not be checked' }
+  ]
+  const checks = (linuxSupport) => readingsLeftToExplain(unreadable, linuxSupport).map(({ check }) => check)
+
+  it('drops both screen lock readings when the Linux notice asks for screen lock evidence', () => {
+    expect(checks({ osSupport: 'SUPPORTED', screenLockUnreadable: true })).toEqual(['antivirus'])
+    expect(checks({ osSupport: 'UNSUPPORTED', screenLockUnreadable: false })).toEqual(['antivirus'])
+  })
+
+  it('keeps them when no Linux notice covers screen lock', () => {
+    const all = ['screenLock', 'screenIdle', 'antivirus']
+    expect(checks(null)).toEqual(all)
+    expect(checks({ osSupport: 'SUPPORTED', screenLockUnreadable: false })).toEqual(all)
+    expect(checks({ osSupport: 'PAST_SUPPORT', screenLockUnreadable: false })).toEqual(all)
+  })
 })

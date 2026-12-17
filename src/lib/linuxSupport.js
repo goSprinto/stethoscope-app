@@ -1,4 +1,4 @@
-import { LINUX_SUPPORT, SETTINGS } from "../constants";
+import { LINUX_SUPPORT, SCREEN_LOCK_READINGS, SETTINGS } from "../constants";
 
 const KNOWN = Object.values(LINUX_SUPPORT);
 
@@ -19,4 +19,18 @@ export function saveLinuxSupport(settings, reply) {
 
 export function getLinuxSupport(settings) {
   return settings.get(SETTINGS.LINUX_SUPPORT, null);
+}
+
+// The readings the "couldn't check some settings" notice should still list.
+// When the Linux notice tells the employee to upload screen-lock evidence,
+// "restart and scan again" would contradict it
+export function readingsLeftToExplain(unreadable, linuxSupport) {
+  const readings = unreadable || [];
+  const lockExplained =
+    Boolean(linuxSupport) &&
+    (linuxSupport.osSupport === LINUX_SUPPORT.UNSUPPORTED ||
+      linuxSupport.screenLockUnreadable === true);
+  return lockExplained
+    ? readings.filter(({ check }) => !SCREEN_LOCK_READINGS.includes(check))
+    : readings;
 }

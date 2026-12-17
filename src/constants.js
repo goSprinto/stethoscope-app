@@ -67,6 +67,10 @@ const LINUX_SUPPORT = Object.freeze({
   UNSUPPORTED: "UNSUPPORTED",
 });
 
+// readings that make up the screen lock check: on Linux the lock delay
+// (screenIdle) is read on its own and can fail on its own
+const SCREEN_LOCK_READINGS = Object.freeze(["screenLock", "screenIdle"]);
+
 // error.code of a 401 from Sprinto's Dr. Sprinto API: why it refused the token
 const AUTH_REFUSAL_CODE = Object.freeze({
   TOKEN_MISSING: "token_missing",
@@ -185,6 +189,7 @@ export {
   AUTH_REFUSAL_CODE,
   SETTINGS,
   LINUX_SUPPORT,
+  SCREEN_LOCK_READINGS,
   CONNECTION_FAILURE_REASON,
   READ_FAILURE_REASON,
   READING_ERROR,

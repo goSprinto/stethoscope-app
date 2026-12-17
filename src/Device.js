@@ -25,7 +25,7 @@ import ButtonLink from "./components/ButtonLink";
 import LaptopIcon from "./icons/LaptopIcon";
 import UnreadableReadings from "./components/UnreadableReadings";
 import LinuxSupportNotice from "./components/LinuxSupportNotice";
-import { LINUX_SUPPORT } from "./constants";
+import { readingsLeftToExplain } from "./lib/linuxSupport";
 
 const WelcomeMessage = ({ name, showWelcomeDescription, showDescription }) => {
   return (
@@ -397,17 +397,9 @@ class Device extends Component {
     });
   };
 
-  // the Linux notice already tells the employee to upload screen-lock
-  // evidence; "restart and scan again" would contradict it
   unexplainedReadings() {
-    const { unreadable = [], linuxSupport } = this.props;
-    const lockExplained =
-      linuxSupport &&
-      (linuxSupport.osSupport === LINUX_SUPPORT.UNSUPPORTED ||
-        linuxSupport.screenLockUnreadable);
-    return lockExplained
-      ? (unreadable || []).filter(({ check }) => check !== "screenLock")
-      : unreadable;
+    const { unreadable, linuxSupport } = this.props;
+    return readingsLeftToExplain(unreadable, linuxSupport);
   }
 
   render() {
