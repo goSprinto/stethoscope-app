@@ -6,7 +6,7 @@ import AutoLauncher from "./AutoLauncher";
 
 export default function (mainWindow, app, focusOrCreateWindow, updater, log) {
   const { checkForUpdates } = updater;
-  const autoLauncher = new AutoLauncher();
+  const autoLauncher = new AutoLauncher(app);
 
   const contextMenu = [
     { role: "copy", accelerator: "CmdOrCtrl+C" },
