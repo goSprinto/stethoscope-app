@@ -250,7 +250,9 @@
         "libuuid1",
         "libsecret-1-0",
         "util-linux",
-        "procps"
+        "procps",
+        "libasound2t64 | libasound2",
+        "libgbm1"
       ]
     },
     "protocols": [
