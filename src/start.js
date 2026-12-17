@@ -49,6 +49,7 @@ import { tightenPermissions } from "./lib/ownerOnly";
 import { canProtectToken } from "./lib/canProtectToken";
 import { reportProblem, createReportLimiter } from "./lib/reportGuard";
 import { sprintoApiBaseUrl, hostAfterSessionEnd } from "./lib/originCheck";
+import { passwordStoreToApply, PASSWORD_STORES } from "./lib/passwordStore";
 import { canOpenExternal } from "./lib/openExternal";
 import { readSetting, writeSetting } from "./lib/rendererSettings";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
@@ -97,6 +98,13 @@ if (process.platform === "linux") {
 if (process.platform !== "win32") process.umask(0o077);
 
 const settings = new Store({ name: "settings", configFileMode: 0o600 });
+
+// the keyring the user chose on Linux, applied before the app is ready
+const savedPasswordStore = passwordStoreToApply(settings.get("linuxPasswordStore"), {
+  platform: process.platform,
+  hasSwitch: app.commandLine.hasSwitch("password-store"),
+});
+if (savedPasswordStore) app.commandLine.appendSwitch("password-store", savedPasswordStore);
 
 // the old shared-key credential file is removed, and the files already in the
 // data folder are made owner-only (V8-2472, V8-2594, V8-2595, V8-2588)
@@ -867,6 +875,31 @@ ipcMain.on("get:app:name", (event, arg) => {
   event.returnValue = app.name;
 });
 
+// no usable keyring was detected. On a desktop Chromium does not recognise, the
+// user can say which one they run; it is saved and applied at every start, then
+// the app restarts, and they connect again
+function offerKeyringChoice() {
+  const names = Object.keys(PASSWORD_STORES);
+  askUser({
+    type: "error",
+    title: `${app.name} could not connect`,
+    message: `${app.name} could not connect`,
+    detail:
+      "The device's secure storage (keyring) was not detected, so the connection cannot be saved. If you use a keyring, choose it: " +
+      `${app.name} will remember the choice and restart, then connect again. Otherwise unlock or set up the keyring first.`,
+    buttons: [...names.map((n) => PASSWORD_STORES[n]), "Cancel"],
+    defaultId: names.length,
+    cancelId: names.length,
+  })
+    .then((response) => {
+      if (response >= names.length) return;
+      settings.set("linuxPasswordStore", names[response]);
+      app.relaunch();
+      app.exit(0);
+    })
+    .catch(() => {});
+}
+
 // Auth related ops
 ipcMain.on("auth:storeToken", (event, token) => {
   if (!fromAppPage(event) || typeof token !== "string" || !token) {
@@ -883,13 +916,16 @@ ipcMain.on("auth:storeToken", (event, token) => {
     event.returnValue = false;
     // not showErrorBox: it blocks the main process (the local API and every
     // other IPC call) until the box is closed
+    if (process.platform === "linux" && !canProtectToken(safeStorage)) {
+      offerKeyringChoice();
+      return;
+    }
     askUser({
       type: "error",
       title: `${app.name} could not connect`,
       message: `${app.name} could not connect`,
-      detail: canProtectToken(safeStorage)
-        ? "The connection could not be saved. Check that the app's data folder is writable, then connect again."
-        : "The device's secure storage (keychain or keyring) is not available, so the connection cannot be saved. Unlock or set up the keyring, then connect again. On Linux, if a keyring such as gnome-keyring or KWallet is running but was not detected, start the app with --password-store=gnome-libsecret (or kwallet5 / kwallet6).",
+      detail:
+        "The connection could not be saved. Check that the app's data folder is writable, then connect again.",
       buttons: ["OK"],
     }).catch(() => {});
   }
