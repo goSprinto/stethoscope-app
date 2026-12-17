@@ -11,15 +11,27 @@ const APP_NAME = "DrSprinto";
 // auto-launch writes this into every startup entry it creates
 const ENTRY_MARKER = "startup script";
 
+const autostartDir = () => path.join(os.homedir(), ".config", "autostart");
+
+// false for an entry the user wrote, and for one that can't be read (a broken link, say):
+// neither is ours to delete, and neither should stop the others being cleaned up
+const isOurEntry = async (entry) => {
+  try {
+    return (await fs.promises.readFile(entry, "utf8")).includes(ENTRY_MARKER);
+  } catch (e) {
+    return false;
+  }
+};
+
 // auto-launch ignores the name it is given and names the entry after the program file, so
 // older versions left entries such as "DrSprinto-4.0.8.AppImage.desktop" behind on updates.
 const removeOldLinuxEntries = async () => {
-  const dir = path.join(os.homedir(), ".config", "autostart");
+  const dir = autostartDir();
   if (!fs.existsSync(dir)) return;
   for (const file of await fs.promises.readdir(dir)) {
     if (!/^drsprinto.*\.desktop$/i.test(file) || file === `${APP_NAME}.desktop`) continue;
     const entry = path.join(dir, file);
-    if ((await fs.promises.readFile(entry, "utf8")).includes(ENTRY_MARKER)) {
+    if (await isOurEntry(entry)) {
       await fs.promises.unlink(entry);
     }
   }
@@ -48,7 +60,7 @@ export default class AutoLauncher {
     await removeOldLinuxEntries();
     if (this.isEnabled()) {
       await this.stethoscopeAutoLauncher.enable();
-    } else if (await this.stethoscopeAutoLauncher.isEnabled()) {
+    } else if (await isOurEntry(path.join(autostartDir(), `${APP_NAME}.desktop`))) {
       await this.stethoscopeAutoLauncher.disable();
     }
   }

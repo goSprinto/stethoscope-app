@@ -45,6 +45,12 @@ const oldEntry = (programFile) => {
   )
 }
 
+// the entry this version writes, as an earlier 4.0.9 run left it
+const currentEntry = (programFile) => fs.writeFileSync(
+  path.join(autostart, 'DrSprinto.desktop'),
+  `[Desktop Entry]\nType=Application\nName=DrSprinto\nComment=DrSprintostartup script\nExec=${programFile} --hidden\n`
+)
+
 const entries = () => fs.readdirSync(autostart).sort()
 const execLine = () => fs.readFileSync(path.join(autostart, 'DrSprinto.desktop'), 'utf8').match(/^Exec=.*$/m)[0]
 
@@ -101,6 +107,29 @@ describe('AutoLauncher on Linux', () => {
     expect(execLine()).toBe(`Exec=${programFile} --hidden`)
   })
 
+  it('points an existing DrSprinto entry at the program file now running', async () => {
+    currentEntry(APPIMAGE_408)
+    mockStore.set('autoLaunch', 'true')
+    runFrom(APPIMAGE_409)
+
+    await new AutoLauncher({}, 'DrSprinto').syncLinuxEntry()
+
+    expect(entries()).toEqual(['DrSprinto.desktop'])
+    expect(execLine()).toBe(`Exec=${APPIMAGE_409} --hidden`)
+  })
+
+  it('still updates the entry when an old one cannot be read', async () => {
+    fs.symlinkSync(path.join(autostart, 'missing'), path.join(autostart, 'drsprinto-broken.desktop'))
+    oldEntry(APPIMAGE_408)
+    mockStore.set('autoLaunch', 'true')
+    runFrom(APPIMAGE_409)
+
+    await new AutoLauncher({}, 'DrSprinto').syncLinuxEntry()
+
+    expect(entries()).toEqual(['DrSprinto.desktop', 'drsprinto-broken.desktop'])
+    expect(execLine()).toBe(`Exec=${APPIMAGE_409} --hidden`)
+  })
+
   it('removes every entry of ours when startup is off', async () => {
     oldEntry(APPIMAGE_408)
     oldEntry(DEB_PROGRAM)
@@ -121,6 +150,16 @@ describe('AutoLauncher on Linux', () => {
     await new AutoLauncher({}, 'DrSprinto').syncLinuxEntry()
 
     expect(entries()).toEqual(['drsprinto-custom.desktop', 'slack.desktop'])
+  })
+
+  it('keeps a DrSprinto.desktop the user wrote when startup is off', async () => {
+    fs.writeFileSync(path.join(autostart, 'DrSprinto.desktop'), '[Desktop Entry]\nExec=/home/staff/run.sh\n')
+    mockStore.set('autoLaunch', 'false')
+    runFrom(APPIMAGE_409)
+
+    await new AutoLauncher({}, 'DrSprinto').syncLinuxEntry()
+
+    expect(entries()).toEqual(['DrSprinto.desktop'])
   })
 
   it('leaves entries alone when the user has not chosen yet', async () => {
