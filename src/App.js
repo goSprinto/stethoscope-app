@@ -368,11 +368,11 @@ class App extends Component {
         baseUrl
       );
 
-      // store current result in local storage
-      await settings.set("scanResult", policy.validate);
-
-      // update deviceLogLastReportedOn if api call success
+      // only a result Sprinto received is remembered as reported. If the
+      // report was refused (too soon after the last one, or a network error),
+      // the next scan must still count as new and be sent
       if (status === true) {
+        await settings.set("scanResult", policy.validate);
         this.onDeviceLogRecorded();
       }
     }

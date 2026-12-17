@@ -24,6 +24,7 @@ import {
   session,
   Tray,
   shell,
+  safeStorage,
 } from "electron";
 import url from "url";
 import log from "./lib/logger";
@@ -42,7 +43,13 @@ import updateInit from "./updater";
 import AuthService from "./services/AuthService";
 import ApiService from "./services/ApiService";
 import verifyConnection from "./lib/verifyConnection";
-import { sprintoApiBaseUrl } from "./lib/originCheck";
+import { removeLegacyCredentials } from "./lib/legacyCredentials";
+import { checkStoredSession } from "./lib/sessionCheck";
+import { tightenPermissions } from "./lib/ownerOnly";
+import { canProtectToken } from "./lib/canProtectToken";
+import { reportProblem, createReportLimiter } from "./lib/reportGuard";
+import { sprintoApiBaseUrl, hostAfterSessionEnd } from "./lib/originCheck";
+import { passwordStoreToApply, PASSWORD_STORES } from "./lib/passwordStore";
 import { canOpenExternal } from "./lib/openExternal";
 import { readSetting, writeSetting } from "./lib/rendererSettings";
 import { parseDeepLink, deepLinkFromArgv } from "./lib/deepLink";
@@ -54,7 +61,7 @@ import {
 } from "./lib/isTrustedUrl";
 import applescript from "./lib/applescript";
 import unixify from "unixify";
-import { readdirSync, readFileSync } from "fs";
+import fs, { readdirSync, readFileSync } from "fs";
 
 const MAC_SETTINGS_SCHEME = "x-apple.systempreferences:";
 
@@ -87,7 +94,53 @@ if (process.platform === "linux") {
   // from the command line
 }
 
-const settings = new Store({ name: "settings" });
+// files the app creates are readable and writable by the user only (V8-2588)
+if (process.platform !== "win32") process.umask(0o077);
+
+const settings = new Store({ name: "settings", configFileMode: 0o600 });
+
+// the keyring the user chose on Linux, applied before the app is ready
+const savedPasswordStore = passwordStoreToApply(settings.get("linuxPasswordStore"), {
+  platform: process.platform,
+  hasSwitch: app.commandLine.hasSwitch("password-store"),
+});
+if (savedPasswordStore) app.commandLine.appendSwitch("password-store", savedPasswordStore);
+
+// the old shared-key credential file is removed, and the files already in the
+// data folder are made owner-only (V8-2472, V8-2594, V8-2595, V8-2588)
+const userDataPath = app.getPath("userData");
+
+// one routine ends a session, wherever it ends: disconnect from Sprinto,
+// a token Sprinto rejects, or an upgrade from the old credential file. It
+// clears the token, the host it went to (back to the default, so the connect
+// link still works), and what the last session left behind (V8-2586)
+function endSession() {
+  AuthService.logout();
+  settings.set("isSprintoAppConnected", false);
+  settings.set("firstName", null);
+  // keep the user's own regional host (EU, India...) so the Connect link still
+  // opens their region; anything that is not an allowed Sprinto host goes back
+  // to the build's default
+  const isDev = process.env.STETHOSCOPE_ENV === "development";
+  settings.set(
+    "sprintoAPPBaseUrl",
+    hostAfterSessionEnd(
+      settings.get("sprintoAPPBaseUrl"),
+      isDev ? "http://localhost:5000" : config.apiBaseUrl,
+      { isDev }
+    )
+  );
+  ["deviceLogLastReportedOn", "scanResult", "policyLastSyncedOn"].forEach(
+    (key) => settings.delete(key)
+  );
+}
+
+// run once the single-instance lock is held, so a second launch (a deep link
+// on Windows or Linux) changes nothing before it quits
+function prepareDataFolder() {
+  removeLegacyCredentials({ userDataPath, fs, endSession, log });
+  tightenPermissions(userDataPath, { fs, log });
+}
 
 const env = process.env.STETHOSCOPE_ENV || "production";
 const findIcon = iconFinder(env);
@@ -597,11 +650,36 @@ function enableAppDebugger() {
   }
 }
 
+// a stored session is checked with Sprinto at startup; one that is no longer
+// valid is ended and the window reloaded to show the connect screen (V8-2587)
+async function restoreSession() {
+  try {
+    const outcome = await checkStoredSession({
+      settings,
+      getToken: () => AuthService.getAccessToken(),
+      getPolicy: (url, token) => ApiService.getPolicy(url, token),
+      verifyConnection,
+      sprintoApiBaseUrl,
+      isDev: process.env.STETHOSCOPE_ENV === "development",
+      log,
+      endSession,
+    });
+    if (outcome === "ended" && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.reload();
+    }
+  } catch (err) {
+    log.error("Could not check the stored session", err.message);
+  }
+  // the settings and log files now exist
+  tightenPermissions(userDataPath, { fs, log });
+}
+
 const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
   app.quit();
 } else {
+  prepareDataFolder();
   app.on("second-instance", (event, commandLine, workingDirectory) => {
     // on Windows and Linux a drsprinto:// link opened while the app runs
     // arrives here, as an argument
@@ -624,6 +702,7 @@ if (!gotTheLock) {
     setTimeout(() => {
       createWindow();
       initProtocols(mainWindow);
+      restoreSession();
 
       // The page is loaded from a file, so its requests to the local API
       // carry no useful Origin. Requests to that API, and only those, are
@@ -796,6 +875,31 @@ ipcMain.on("get:app:name", (event, arg) => {
   event.returnValue = app.name;
 });
 
+// no usable keyring was detected. On a desktop Chromium does not recognise, the
+// user can say which one they run; it is saved and applied at every start, then
+// the app restarts, and they connect again
+function offerKeyringChoice() {
+  const names = Object.keys(PASSWORD_STORES);
+  askUser({
+    type: "error",
+    title: `${app.name} could not connect`,
+    message: `${app.name} could not connect`,
+    detail:
+      "The device's secure storage (keyring) was not detected, so the connection cannot be saved. If you use a keyring, choose it: " +
+      `${app.name} will remember the choice and restart, then connect again. Otherwise unlock or set up the keyring first.`,
+    buttons: [...names.map((n) => PASSWORD_STORES[n]), "Cancel"],
+    defaultId: names.length,
+    cancelId: names.length,
+  })
+    .then((response) => {
+      if (response >= names.length) return;
+      settings.set("linuxPasswordStore", names[response]);
+      app.relaunch();
+      app.exit(0);
+    })
+    .catch(() => {});
+}
+
 // Auth related ops
 ipcMain.on("auth:storeToken", (event, token) => {
   if (!fromAppPage(event) || typeof token !== "string" || !token) {
@@ -806,7 +910,24 @@ ipcMain.on("auth:storeToken", (event, token) => {
     AuthService.storeAccessToken(token);
     event.returnValue = true;
   } catch (err) {
-    log.error("auth:storeToken crash", err);
+    log.error("auth:storeToken failed", err.message);
+    // a sync call must always be answered. The user is told why nothing
+    // happened instead of seeing nothing
+    event.returnValue = false;
+    // not showErrorBox: it blocks the main process (the local API and every
+    // other IPC call) until the box is closed
+    if (process.platform === "linux" && !canProtectToken(safeStorage)) {
+      offerKeyringChoice();
+      return;
+    }
+    askUser({
+      type: "error",
+      title: `${app.name} could not connect`,
+      message: `${app.name} could not connect`,
+      detail:
+        "The connection could not be saved. Check that the app's data folder is writable, then connect again.",
+      buttons: ["OK"],
+    }).catch(() => {});
   }
 });
 
@@ -816,10 +937,11 @@ ipcMain.on("auth:logout", (event) => {
     return;
   }
   try {
-    AuthService.logout();
+    endSession();
     event.returnValue = true;
   } catch (err) {
-    log.error("auth:logout crash", err);
+    log.error("auth:logout failed", err.message);
+    event.returnValue = false;
   }
 });
 
@@ -848,8 +970,21 @@ ipcMain.handle("api:getPolicy", async (event, baseUrl) => {
   }
 });
 
+const reportLimiter = createReportLimiter();
+
 ipcMain.handle("api:reportDevice", async (event, result, device, baseUrl) => {
   if (!fromAppPage(event)) return false;
+  // the report goes out with the device's token: refuse an odd or oversized
+  // payload, and more than one report in a short time (V8-2578)
+  const problem = reportProblem(result, device);
+  if (problem) {
+    log.error(`api:reportDevice - refused: ${problem}`);
+    return false;
+  }
+  if (!reportLimiter.allow()) {
+    log.warn("api:reportDevice - refused: reporting too often");
+    return false;
+  }
   try {
     const isDev = process.env.STETHOSCOPE_ENV === "development";
     const token = AuthService.getAccessToken();

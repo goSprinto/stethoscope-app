@@ -70,6 +70,13 @@ export function storedBaseUrlAction(baseUrl, isConnected, { isDev = false } = {}
   return "default";
 }
 
+// the API host to store when a session ends: the user's own regional host
+// stays (so the Connect link opens their region); anything else is replaced
+// by the build's default
+export function hostAfterSessionEnd(current, fallback, { isDev = false } = {}) {
+  return sprintoApiBaseUrl(current, { isDev }) || fallback;
+}
+
 // the app itself or a Sprinto regional app host, exactly: the origins that may
 // call the local API in production. No wildcard subdomains (V8-2600) and no
 // local dev servers, so a page on a local port cannot read device data
