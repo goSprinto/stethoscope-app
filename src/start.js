@@ -56,7 +56,6 @@ import {
 import { aiSensorControl } from "./lib/aiSensorControl";
 import {
   SENSOR_RELEASE_URL,
-  SPRINTO_RELEASE_KEYS,
   downloadOver,
   installedSensor,
   releaseTarget,
@@ -128,31 +127,28 @@ let tray;
 const appStartTime = Date.now();
 let server;
 // The sensor is downloaded into the user's own folder when Sprinto asks for it, and checked before every start.
-// Only a development run may name a sensor build, a release folder or a release key of its own: a packaged app
-// ignores them whatever its environment says.
-const IS_SENSOR_DEV_RUN = IS_DEV && !app.isPackaged;
+// This build is for testing before signed sensor releases exist, and must never reach customers: it runs a sensor
+// whose release no key signed, lets the sensor accept any caller, and even when packaged takes a sensor build from
+// SPRINTO_AI_SENSOR_PATH or a release folder from SPRINTO_AI_SENSOR_RELEASE_URL.
 const aiSensorFolder = () => path.join(app.getPath("userData"), "ai-sensor");
 const findAiSensor = async () => {
-  if (IS_SENSOR_DEV_RUN && process.env.SPRINTO_AI_SENSOR_PATH) {
+  if (process.env.SPRINTO_AI_SENSOR_PATH) {
     return process.env.SPRINTO_AI_SENSOR_PATH;
   }
   return installedSensor({
     folder: aiSensorFolder(),
     version: wantedAiSensorVersion(),
-    releaseUrl: (IS_SENSOR_DEV_RUN && process.env.SPRINTO_AI_SENSOR_RELEASE_URL) || SENSOR_RELEASE_URL,
-    publicKeys:
-      IS_SENSOR_DEV_RUN && process.env.SPRINTO_AI_SENSOR_RELEASE_KEY
-        ? [process.env.SPRINTO_AI_SENSOR_RELEASE_KEY]
-        : SPRINTO_RELEASE_KEYS,
+    releaseUrl: process.env.SPRINTO_AI_SENSOR_RELEASE_URL || SENSOR_RELEASE_URL,
+    publicKeys: null,
     target: releaseTarget(process.platform, process.arch),
-    download: downloadOver(IS_SENSOR_DEV_RUN),
+    download: downloadOver(true),
     log,
   });
 };
 const aiSensor = keepSensor({
   findSensor: findAiSensor,
   log,
-  trustAnyCaller: IS_SENSOR_DEV_RUN,
+  trustAnyCaller: true,
   // A sensor starts with no policies, so it gets them as soon as it listens instead of at the next sync, and a device
   // that has just connected sends its first app list now instead of at the next scan, hours later.
   onStart: () =>

@@ -91,9 +91,10 @@ const isSignedBy = (publicKey, manifestBytes, signature) => {
 }
 
 // The manifest counts only when one of Sprinto's release keys signed exactly these bytes, and it is read only after.
+// publicKeys null takes a manifest no key signed: only the build for testing unsigned sensors passes it.
 export function readManifest (manifestBytes, signatureText, publicKeys, version, target) {
   const signature = Buffer.from(String(signatureText).trim(), 'base64')
-  if (!publicKeys.some((publicKey) => isSignedBy(publicKey, manifestBytes, signature))) {
+  if (publicKeys !== null && !publicKeys.some((publicKey) => isSignedBy(publicKey, manifestBytes, signature))) {
     throw new Error('the release manifest is not signed by Sprinto')
   }
   const manifest = JSON.parse(manifestBytes.toString('utf8'))
@@ -154,7 +155,7 @@ export async function installedSensor (options) {
 
   const release = `${String(releaseUrl).replace(/\/+$/, '')}/${version}`
   const manifestBytes = await download(`${release}/${MANIFEST}`, LARGEST_MANIFEST_BYTES)
-  const signatureText = (await download(`${release}/${SIGNATURE}`, LARGEST_SIGNATURE_BYTES)).toString('utf8')
+  const signatureText = publicKeys === null ? '' : (await download(`${release}/${SIGNATURE}`, LARGEST_SIGNATURE_BYTES)).toString('utf8')
   const file = readManifest(manifestBytes, signatureText, publicKeys, version, target)
   const sensorBytes = await download(`${release}/${file.name}`, file.size)
   if (sensorBytes.length !== file.size || sha256(sensorBytes) !== file.sha256) {

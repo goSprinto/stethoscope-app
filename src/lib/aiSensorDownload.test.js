@@ -130,6 +130,18 @@ describe('installedSensor', () => {
     await expect(install(published({ '0.1.0': release() }), { publicKeys: [] })).rejects.toThrow('not signed by Sprinto')
   })
 
+  it('without release keys, runs a release that has no signature, and still refuses a sensor its manifest does not name', async () => {
+    const { 'manifest.json.sig': signature, ...unsigned } = release()
+    const download = published({ '0.1.0': unsigned, '0.2.0': { ...release({ version: '0.2.0' }), [SENSOR_NAME]: Buffer.from('other') } })
+
+    const binaryPath = await install(download, { publicKeys: null })
+
+    expect(fs.readFileSync(binaryPath)).toEqual(SENSOR_BYTES)
+    expect(await install(download, { publicKeys: null })).toBe(binaryPath)
+    expect(download).toHaveBeenCalledTimes(2)
+    await expect(install(download, { publicKeys: null, version: '0.2.0' })).rejects.toThrow('does not match its manifest')
+  })
+
   it('removes the older release once a newer one is in place, and leaves other files alone', async () => {
     await install(published({ '0.1.0': release() }))
     fs.writeFileSync(path.join(folder, 'notes.txt'), 'kept')
