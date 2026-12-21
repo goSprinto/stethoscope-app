@@ -34,7 +34,8 @@ By default, Stethoscope builds will **not** notarize your application. If you wo
     export APPLE_ID_PASS="The app-specific password"
 
     // if using a jwt
-    export APPLE_API_KEY='myapikey'
+    export APPLE_API_KEY='path/to/AuthKey_XXXX.p8'
+    export APPLE_API_KEY_ID='XXXX'
     export APPLE_API_ISSUER='myissuer'
 
     // optional

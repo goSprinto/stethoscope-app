@@ -25,16 +25,16 @@ export default class AutoLauncher {
     return settings.get("autoLaunch") === "true";
   }
 
+  // Windows and macOS use Electron's login item. A Windows branch used to sit
+  // here, checking os.platform() against "windows" (it is "win32"), so it never
+  // ran, and it pointed at a Squirrel Update.exe and used `path` without
+  // importing it; it is removed rather than made to run (V8-2296)
   disable(app) {
     if (os.platform() === "linux") {
       this.stethoscopeAutoLauncher.isEnabled().then((isEnabled) => {
         if (isEnabled) {
           this.stethoscopeAutoLauncher.disable();
         }
-      });
-    } else if (os.platform() === "windows") {
-      app.setLoginItemSettings({
-        openAtLogin: false,
       });
     } else {
       app.setLoginItemSettings({
@@ -51,21 +51,6 @@ export default class AutoLauncher {
         if (!isEnabled) {
           this.stethoscopeAutoLauncher.enable();
         }
-      });
-    } else if (os.platform() === "windows") {
-      const appFolder = path.dirname(process.execPath);
-      const updateExe = path.resolve(appFolder, "..", "`${app.appName}`.exe");
-      const exeName = path.basename(process.execPath);
-
-      app.setLoginItemSettings({
-        openAtLogin: true,
-        path: updateExe,
-        args: [
-          "--processStart",
-          `"${exeName}"`,
-          "--process-start-args",
-          `"--hidden"`,
-        ],
       });
     } else {
       app.setLoginItemSettings({
