@@ -100,7 +100,13 @@ export default async function startServer(
   // later calls (autoscan recovery, re-created window) only need the server
   // to be listening again
   if (routesRegistered) {
-    return server.listening ? server : listen();
+    if (!server.listening) return listen();
+    // already up: the caller still waits for "server:ready" to load the page
+    // into its new window, and it only attaches its listener after this
+    // returns, so say it on the next turn. Without it a window re-created on
+    // macOS "activate" or by the debugger deep link stayed blank (V8-2296)
+    setImmediate(() => server.emit("server:ready"));
+    return server;
   }
   routesRegistered = true;
 
