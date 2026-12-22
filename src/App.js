@@ -599,7 +599,8 @@ class App extends Component {
   handleOpenExternal = async (event) => {
     const url = await settings.get("sprintoAPPBaseUrl");
     const isDev = ipcRenderer.sendSync("get:env:isDev");
-    const targetHref = event.target.getAttribute("href");
+    // currentTarget is the link itself; target may be the icon inside it
+    const targetHref = (event.currentTarget || event.target).getAttribute("href");
 
     event.preventDefault();
     if (targetHref) {

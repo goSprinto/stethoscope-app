@@ -9,6 +9,7 @@ import showdown from "showdown";
 import Handlebars from "handlebars/dist/handlebars.min.js";
 import "react-modern-drawer/dist/index.css";
 import ReportErrorLog from "./components/reportErrorLog";
+import UploadProof from "./components/UploadProof";
 import Button from "./components/Button";
 import { UNREADABLE_SUBTITLE } from "./constants";
 
@@ -215,7 +216,13 @@ class Action extends Component {
   };
 
   render() {
-    const { action, type, reportingErrorLogAppURI, onClickOpen } = this.props;
+    const {
+      action,
+      type,
+      reportingErrorLogAppURI,
+      reportingAppURI,
+      onClickOpen,
+    } = this.props;
 
     if (!action) {
       return null;
@@ -278,6 +285,13 @@ class Action extends Component {
               </>
             )}
             {this.props.children}
+
+            {type !== "done" && (
+              <UploadProof
+                redirectURI={reportingAppURI}
+                onClickOpen={onClickOpen}
+              />
+            )}
 
             <ReportErrorLog
               title={"Unable to fix"}

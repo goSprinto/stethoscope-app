@@ -302,6 +302,7 @@ class Device extends Component {
         onCancelReloadApp: this.props.onCancelReloadApp,
         onRescan: this.props.onRescan,
         reportingErrorLogAppURI: this.props.reportingErrorLogAppURI,
+        reportingAppURI: this.props.reportingAppURI,
         onClickOpen: this.props.onClickOpen,
         scanResult: this.props.scanResult,
         unreadable: (this.props.unreadable || []).some(
